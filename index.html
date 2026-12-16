@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#12151a">
+<title>Fanta F1</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600&display=swap">
+<style>
+:root{--bg:#12151a;--card:#1b2027;--line:#2d3440;--txt:#f1f3f5;--mut:#aeb6c2;--acc:#e8332a;--ok:#2fbf71}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:Lexend,system-ui,sans-serif;line-height:1.6;letter-spacing:.02em}
+.wrap{max-width:560px;margin:0 auto;padding:18px}
+h1{font-size:26px;margin:0}
+h2{font-size:18px;margin:0 0 10px}
+.sub{color:var(--mut);font-size:14px;margin:2px 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
+input{width:100%;font:inherit;font-size:16px;background:#252c36;color:var(--txt);border:2px solid var(--line);border-radius:10px;padding:10px 12px}
+input:focus{outline:none;border-color:var(--acc)}
+.btn{font:inherit;font-size:16px;background:#252c36;color:var(--txt);border:2px solid transparent;border-radius:10px;padding:11px 16px;cursor:pointer;margin-top:12px}
+.btn.go{background:var(--acc);color:#fff;font-weight:600;width:100%}
+.btn:disabled{opacity:.5;cursor:wait}
+.btn.sm{padding:8px 12px;font-size:14px;margin:0}
+.err{color:#ff7a85;font-size:14px;margin-top:10px;min-height:1px}
+.msg{color:var(--mut);font-size:14px}
+.link{display:flex;gap:8px;align-items:center}
+.link input{font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.mem{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.mem:last-child{border:0}
+.mem small{color:var(--mut)}
+.me{color:var(--acc)}
+.rec{font-size:22px;font-weight:600;letter-spacing:.08em;background:#10141a;border:2px dashed var(--acc);border-radius:10px;padding:10px;text-align:center;margin:8px 0}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tab{font:inherit;font-size:14px;background:#252c36;color:var(--txt);border:2px solid transparent;border-radius:10px;padding:8px 12px;cursor:pointer}
+.tab.on{border-color:var(--acc)}
+.soon{border-style:dashed;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Fanta F1</h1>
+  <p class="sub">Il fantacampionato con i tuoi amici.</p>
+  <div id="app"><div class="card msg">Caricamento...</div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// Questi due dati sono pubblici per natura: possono stare nel sito.
+const SUPABASE_URL = 'https://dudnmcuncmqajhvbenwx.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_NjX_2nn3EL4N8DRl_0Nh3w_wx6XIlMV';
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $app = document.getElementById('app');
+
+function h(tag, props, ...kids){
+  const e = document.createElement(tag);
+  for (const [k,v] of Object.entries(props||{})){
+    if (v==null || v===false) continue;
+    if (k==='class') e.className = v;
+    else if (k.startsWith('on')) e[k] = v;
+    else if (k==='value'||k==='disabled'||k==='readOnly') e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  kids.flat(9).forEach(c=>{ if (c!=null && c!==false) e.append(c); });
+  return e;
+}
+
+const S = {uid:null, mine:[], current:null, members:[], recovery:null, view:'league', pendingCode:null, pendingName:null};
+
+// ---------- accesso (anonimo) ----------
+async function start(){
+  try{
+    let {data:{session}} = await sb.auth.getSession();
+    if (!session){
+      const {data, error} = await sb.auth.signInAnonymously();
+      if (error) throw error;
+      session = data.session;
+    }
+    S.uid = session.user.id;
+    const code = new URLSearchParams(location.search).get('lega');
+    if (code) S.pendingCode = code.trim().toUpperCase();
+    await loadMine();
+    if (S.pendingCode){
+      const already = S.mine.find(m=>m.leagues && m.leagues.code===S.pendingCode);
+      if (already){ S.pendingCode = null; history.replaceState(null,'',location.pathname); await openLeague(already.league_id); }
+      else {
+        const {data} = await sb.rpc('league_preview', {p_code:S.pendingCode});
+        S.pendingName = data || null;
+        if (!data) S.pendingCode = null;
+      }
+    }
+    if (!S.current && S.mine.length && !S.pendingCode) await openLeague(S.mine[0].league_id);
+    render();
+  } catch(e){
+    $app.replaceChildren(h('div',{class:'card'},h('h2',{},'Non riesco a collegarmi'),
+      h('p',{class:'msg'},'Controlla la connessione e riprova. Se continua, avvisa chi ha creato il sito.'),
+      h('p',{class:'msg'},String(e && e.message || e))));
+  }
+}
+
+async function loadMine(){
+  const {data, error} = await sb.from('members')
+    .select('league_id,display_name,team_name,leagues(id,name,code,owner_id)')
+    .eq('user_id', S.uid);
+  if (error) throw error;
+  S.mine = data || [];
+}
+
+async function openLeague(id){
+  S.current = S.mine.find(m=>m.league_id===id) || null;
+  S.members = []; S.recovery = null;
+  if (!S.current) return;
+  const [m, r] = await Promise.all([
+    sb.from('members').select('user_id,display_name,team_name').eq('league_id', id).order('joined_at'),
+    sb.from('member_secrets').select('recovery_code').eq('league_id', id).eq('user_id', S.uid).maybeSingle()
+  ]);
+  S.members = m.data || [];
+  S.recovery = r.data ? r.data.recovery_code : null;
+}
+
+// ---------- azioni ----------
+async function act(btn, errBox, fn){
+  errBox.textContent = ''; btn.disabled = true;
+  try{ await fn(); }
+  catch(e){ errBox.textContent = (e && e.message) ? e.message : 'Qualcosa non ha funzionato'; }
+  btn.disabled = false;
+}
+const need = (v, label) => { if (!v.trim()) throw new Error('Scrivi: ' + label); return v.trim(); };
+
+async function afterJoin(res){
+  S.pendingCode = null; S.pendingName = null; S.view = 'league';
+  history.replaceState(null,'',location.pathname);
+  await loadMine(); await openLeague(res.league_id); render();
+}
+
+// ---------- schermate ----------
+function formCreate(){
+  const n = h('input',{maxlength:'40',placeholder:'es. Amici del GP'});
+  const d = h('input',{maxlength:'24',placeholder:'es. Luca'});
+  const t = h('input',{maxlength:'30',placeholder:'es. Scuderia Fulmine'});
+  const err = h('div',{class:'err'});
+  const b = h('button',{class:'btn go',onclick:()=>act(b,err,async()=>{
+    const {data,error} = await sb.rpc('create_league',{p_name:need(n.value,'il nome del campionato'),p_display:need(d.value,'il tuo nome'),p_team:need(t.value,'il nome della tua squadra')});
+    if (error) throw error; await afterJoin(data);
+  })},'Crea il campionato');
+  return h('div',{class:'card'},h('h2',{},'Crea un campionato'),
+    h('label',{},'Nome del campionato'),n,h('label',{},'Il tuo nome'),d,h('label',{},'Nome della tua squadra'),t,b,err);
+}
+function formJoin(code, leagueName){
+  const c = code ? null : h('input',{maxlength:'12',placeholder:'es. 3F9A1C'});
+  const d = h('input',{maxlength:'24',placeholder:'es. Marco'});
+  const t = h('input',{maxlength:'30',placeholder:'es. Team Tornado'});
+  const err = h('div',{class:'err'});
+  const b = h('button',{class:'btn go',onclick:()=>act(b,err,async()=>{
+    const cd = code || need(c.value,'il codice del campionato');
+    const {data,error} = await sb.rpc('join_league',{p_code:cd,p_display:need(d.value,'il tuo nome'),p_team:need(t.value,'il nome della tua squadra')});
+    if (error) throw error; await afterJoin(data);
+  })},'Entra');
+  return h('div',{class:'card'},
+    h('h2',{},leagueName ? ('Ti hanno invitato in: ' + leagueName) : 'Entra con un codice'),
+    c ? [h('label',{},'Codice del campionato'),c] : null,
+    h('label',{},'Il tuo nome'),d,h('label',{},'Nome della tua squadra'),t,b,err);
+}
+function formRecover(){
+  const r = h('input',{maxlength:'14',placeholder:'es. 1A2B3-4C5D6'});
+  const err = h('div',{class:'err'});
+  const b = h('button',{class:'btn',onclick:()=>act(b,err,async()=>{
+    const {data,error} = await sb.rpc('recover_member',{p_recovery:need(r.value,'il codice di recupero')});
+    if (error) throw error; await afterJoin(data);
+  })},'Recupera');
+  return h('div',{class:'card'},h('h2',{},'Ho già una squadra'),
+    h('p',{class:'msg'},'Hai cambiato telefono? Scrivi qui il tuo codice di recupero.'),r,b,err);
+}
+
+function viewLeague(){
+  const L = S.current.leagues, me = S.current;
+  const link = location.origin + location.pathname + '?lega=' + L.code;
+  const msg = 'Entra nel mio campionato di Fanta F1 "' + L.name + '": ' + link;
+  const box = h('div');
+  if (S.mine.length > 1){
+    box.append(h('div',{class:'tabs'}, S.mine.map(m=>h('button',{class:'tab'+(m.league_id===me.league_id?' on':''),onclick:async()=>{await openLeague(m.league_id);render();}},m.leagues.name))));
+  }
+  box.append(h('div',{class:'card'},h('h2',{},L.name),
+    h('p',{class:'msg'},'La tua squadra: ',h('b',{class:'me'},me.team_name),' (',me.display_name,')')));
+  const inp = h('input',{value:link,readOnly:true,onclick:e=>e.target.select()});
+  const cp = h('button',{class:'btn sm',onclick:async()=>{ try{ await navigator.clipboard.writeText(link); cp.textContent='Copiato!'; }catch(e){ inp.select(); cp.textContent='Seleziona e copia'; } }},'Copia');
+  box.append(h('div',{class:'card'},h('h2',{},'Invita i tuoi amici'),
+    h('p',{class:'msg'},'Manda questo link: chi lo apre scrive solo il suo nome e il nome della squadra.'),
+    h('div',{class:'link'},inp,cp),
+    h('div',{class:'row'},h('a',{class:'btn sm',style:'text-decoration:none',href:'https://wa.me/?text='+encodeURIComponent(msg),target:'_blank',rel:'noopener'},'Invia su WhatsApp'))));
+  box.append(h('div',{class:'card'},h('h2',{},'Partecipanti ('+S.members.length+')'),
+    S.members.map(m=>h('div',{class:'mem'},h('span',{class:m.user_id===S.uid?'me':''},m.team_name),h('small',{},m.display_name)))));
+  if (S.recovery){
+    box.append(h('div',{class:'card'},h('h2',{},'Il tuo codice di recupero'),
+      h('p',{class:'msg'},'Salvalo (anche con uno screenshot). Se cambi telefono ti serve per ritrovare la tua squadra. Non darlo a nessuno.'),
+      h('div',{class:'rec'},S.recovery)));
+  }
+  box.append(h('div',{class:'card soon'},h('h2',{},'Prossimamente'),
+    h('p',{class:'msg'},'La tua macchina 2D, la formazione, il circuito della prossima gara e la classifica.')));
+  box.append(h('div',{class:'row'},h('button',{class:'btn sm',onclick:()=>{S.view='forms';render();}},'Crea o entra in un altro campionato')));
+  return box;
+}
+
+function render(){
+  let v;
+  if (S.pendingCode && S.pendingName){
+    v = h('div',{},formJoin(S.pendingCode,S.pendingName),formRecover());
+  } else if (S.current && S.view==='league'){
+    v = viewLeague();
+  } else {
+    v = h('div',{},
+      S.mine.length ? h('button',{class:'btn sm',onclick:()=>{S.view='league';render();}},'< Indietro') : null,
+      formCreate(),formJoin(null,null),formRecover());
+  }
+  $app.replaceChildren(v);
+}
+
+start();
+</script>
+</body>
+</html>
