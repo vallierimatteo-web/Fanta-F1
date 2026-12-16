@@ -36,6 +36,16 @@ input:focus{outline:none;border-color:var(--acc)}
 .tab{font:inherit;font-size:14px;background:#252c36;color:var(--txt);border:2px solid transparent;border-radius:10px;padding:8px 12px;cursor:pointer}
 .tab.on{border-color:var(--acc)}
 .soon{border-style:dashed;color:var(--mut)}
+.car{background:linear-gradient(#e6e9ee,#c3c9d2);border-radius:14px;padding:12px 8px}
+.car svg{width:100%;max-width:480px;display:block;margin:0 auto 6px}
+.sws{align-items:center;gap:6px;margin:4px 0 12px}
+.sw{width:32px;height:32px;border-radius:50%;border:3px solid #ffffff55;cursor:pointer;padding:0}
+.sw.on{border-color:var(--acc);box-shadow:0 0 0 2px #e8332a66}
+.sws input[type=color]{width:40px;height:34px;padding:0;border:0;background:none;cursor:pointer}
+.mem{align-items:center}
+.mini{width:96px;flex:none;background:linear-gradient(#e6e9ee,#c3c9d2);border-radius:8px;padding:4px}
+.mini svg{width:100%;display:block}
+.ok{color:var(--ok);font-size:14px;margin-top:10px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -103,7 +113,7 @@ async function start(){
 
 async function loadMine(){
   const {data, error} = await sb.from('members')
-    .select('league_id,display_name,team_name,leagues(id,name,code,owner_id)')
+    .select('league_id,display_name,team_name,car,leagues(id,name,code,owner_id)')
     .eq('user_id', S.uid);
   if (error) throw error;
   S.mine = data || [];
@@ -114,7 +124,7 @@ async function openLeague(id){
   S.members = []; S.recovery = null;
   if (!S.current) return;
   const [m, r] = await Promise.all([
-    sb.from('members').select('user_id,display_name,team_name').eq('league_id', id).order('joined_at'),
+    sb.from('members').select('user_id,display_name,team_name,car').eq('league_id', id).order('joined_at'),
     sb.from('member_secrets').select('recovery_code').eq('league_id', id).eq('user_id', S.uid).maybeSingle()
   ]);
   S.members = m.data || [];
@@ -175,6 +185,92 @@ function formRecover(){
     h('p',{class:'msg'},'Hai cambiato telefono? Scrivi qui il tuo codice di recupero.'),r,b,err);
 }
 
+// ---------- la macchina 2D ----------
+// Gli sponsor sono questi: cambia i nomi qui sotto (x, y, size = posizione e grandezza; on = su che colore sta il testo).
+const SPONSORS = [
+  {name:'VELOX OIL',   on:'body',  x:345, y:493, size:15},
+  {name:'TURBO COLA',  on:'body',  x:471, y:493, size:15},
+  {name:'PIXEL CLOUD', on:'body',  x:607, y:493, size:15},
+  {name:'NOVA BANK',   on:'body',  x:753, y:493, size:15},
+  {name:'ROCKET',      on:'wings', x:128, y:352, size:13},
+  {name:'APEX TYRES',  on:'wings', x:128, y:373, size:11}
+];
+const DEF_CAR = {body:'#e8332a', accent:'#ffffff', wings:'#1b1b1f', rims:'#c9ccd1', tyres:'#ffc800'};
+const PRESETS = ['#e8332a','#ff7a00','#ffc800','#2fbf71','#0aa5ff','#2a4bd7','#8a3ffc','#ff4fa3','#ffffff','#c9ccd1','#555b66','#111111'];
+const PARTS = [['body','Carrozzeria'],['accent','Dettagli'],['wings','Ali'],['rims','Cerchi'],['tyres','Fascia gomme']];
+const okHex = c => /^#[0-9a-fA-F]{6}$/.test(c || '');
+function carColors(c){ const o = {}; for (const k in DEF_CAR) o[k] = okHex(c && c[k]) ? c[k].toLowerCase() : DEF_CAR[k]; return o; }
+function ink(hex){ const n = parseInt(hex.slice(1),16); const l = (0.299*(n>>16&255) + 0.587*(n>>8&255) + 0.114*(n&255))/255; return l > 0.6 ? '#111111' : '#ffffff'; }
+const CARP = {"BODY": "M99 327 113 384 117 413 159 426 161 428 161 459 163 469 167 480 177 497 185 506 201 518 217 525 232 528 252 528 276 522 288 516 299 508 308 499 316 488 329 489 329 502 438 506 747 507 772 505 896 505 897 502 892 494 892 463 893 457 897 451 926 452 928 454 929 466 934 481 948 502 959 512 970 519 988 526 999 528 1018 528 1029 526 1052 516 1060 510 1070 500 1077 490 1083 478 1089 457 1104 457 1111 459 1111 494 1113 496 1185 503 1206 503 1217 500 1236 487 1247 486 1252 483 1252 480 1249 477 1241 474 1232 473 1230 468 1224 462 1207 452 1193 446 1189 442 1180 427 1176 424 1170 422 1121 421 1080 408 1075 404 1068 394 1056 383 1038 373 1025 369 997 368 981 372 971 377 958 377 917 370 841 366 810 339 796 329 781 322 770 319 751 320 691 333 678 333 653 339 627 337 627 297 624 293 619 292 617 287 617 274 611 270 595 270 576 275 580 283 579 292 538 294 498 302 449 320 400 343 366 357 331 367 292 374 281 374 266 368 260 331 257 325 254 325 246 333 243 334 230 333 219 324 210 323 198 314 191 307 188 300 126 298 126 321 119 326Z", "REAR": "M126 298 126 321 119 326 99 327 113 384 117 413 159 426 161 428 161 459 165 475 177 497 192 512 209 522 225 527 252 528 269 524 269 369 266 368 260 331 258 326 254 325 246 333 243 334 233 334 226 331 217 323 210 323 198 314 191 307 188 300Z", "FRONT": "M1106 418 1106 458 1111 459 1111 494 1113 496 1197 503 1197 448 1189 442 1179 426 1170 422 1121 421 1113 418Z", "ACCR": "M126 298 126 321 119 326 100 326 99 331 113 384 117 413 129 417 129 298Z", "ACCF": "M1106 418 1106 458 1111 459 1111 494 1113 496 1124 497 1124 421 1113 418Z", "COCK": "M800 352 793 345 777 336 769 334 748 334 684 348 684 358 693 367 698 369 787 370 798 366 798 363 800 362Z", "LINES": "M923 450 906 450 905 449 896 449 895 450 869 450 868 451 858 451 857 452 850 452 849 453 843 453 842 454 843 453 868 452 869 451 893 451 894 453 891 460 891 496 895 501 894 504 766 504 765 505 741 505 740 506 704 506 703 505 692 505 691 504 709 498 731 487 733 485 757 474 785 466 798 464 793 464 792 465 787 465 782 467 778 467 755 474 743 480 741 480 737 483 707 498 683 505 525 505 524 506 485 506 484 505 445 505 444 504 412 504 411 503 334 501 330 499 335 494 336 490 334 488 331 488 330 487 324 487 323 486 322 488 333 489 335 491 328 500 329 502 376 503 377 504 405 504 406 505 437 505 438 506 473 506 474 507 529 507 530 506 747 507 748 506 771 506 772 505 896 505 897 502 892 494 892 463 893 462 893 457 897 451 920 451 923 452ZM690 505 691 504 692 505 691 506ZM1084 409 1085 411 1103 416 1106 418 1111 419 1113 421 1111 423 1111 436 1112 437 1112 453 1111 454 1112 455 1110 457 1108 456 1097 456 1096 455 1093 455 1093 457 1104 457 1105 458 1110 458 1112 460 1111 463 1111 494 1113 496 1128 497 1129 498 1138 498 1139 499 1162 500 1163 501 1172 501 1173 502 1184 502 1185 503 1206 503 1207 502 1211 502 1217 500 1220 497 1223 496 1236 487 1239 486 1247 486 1252 483 1252 480 1249 477 1241 474 1232 473 1230 468 1224 462 1218 458 1209 454 1207 452 1193 446 1189 442 1180 427 1174 423 1171 423 1170 422 1146 422 1145 421 1121 421ZM1194 449 1195 448 1198 450 1200 450 1223 463 1229 469 1231 474 1243 476 1251 481 1246 485 1240 485 1239 484 1218 497 1216 494 1213 482ZM1113 423 1116 421 1117 422 1136 422 1137 423 1169 423 1175 425 1181 431 1206 473 1210 478 1213 485 1216 498 1212 500 1204 501 1203 502 1191 502 1190 501 1178 501 1177 500 1166 500 1165 499 1156 499 1155 498 1144 498 1143 497 1114 495 1112 493 1112 474 1113 473ZM809 362 805 360 804 355 801 351 789 341 777 335 770 333 747 333 746 334 722 338 717 340 713 340 708 342 694 344 689 346 680 347 672 350 672 351 678 353 694 369 697 370 737 370 738 371 772 371 773 372 782 372 783 371 788 371 797 368 801 363ZM803 360 798 362 798 365 796 367 786 370 699 369 694 367 684 356 678 352 677 350 682 348 705 344 714 341 718 341 723 339 727 339 728 338 732 338 733 337 737 337 743 335 748 335 749 334 768 334 769 335 776 336 792 345 802 355ZM99 327 99 331 100 332 100 335 101 336 101 339 102 340 102 343 103 344 103 347 104 348 104 351 105 352 105 355 108 363 108 366 111 375 111 379 113 384 115 399 116 400 117 413 129 417 132 417 158 426 158 424 146 420 143 420 127 414 124 414 118 411 117 398 116 397 116 392 113 382 112 373 111 372 110 365 108 361 108 358 100 329 101 328 117 328 124 325 126 323 128 319 128 309 127 308 127 302 126 301 128 299 129 300 186 301 188 303 190 308 197 315 205 320 206 322 205 324 194 325 193 326 176 326 175 325 165 324 158 321 158 322 164 325 175 326 176 327 193 327 194 326 201 326 208 324 215 324 216 325 213 327 213 343 214 344 214 349 216 354 216 360 214 364 217 362 217 352 216 351 215 342 214 341 214 328 217 325 225 332 232 335 244 335 248 333 254 327 256 327 259 332 259 337 261 343 263 359 264 361 265 361 264 354 263 353 263 348 262 347 262 342 260 336 260 331 257 325 254 325 246 333 243 334 233 334 226 331 219 324 217 323 210 323 206 319 198 314 191 307 188 300 182 300 181 299 126 298 125 299 125 304 127 311 127 319 126 321 119 326 114 326 113 327 101 327 100 326ZM293 373 295 375 296 374 307 373 313 371 318 371 319 370 323 370 324 369 328 369 329 368 333 368 334 367 349 364 356 361 365 359 368 357 390 349 395 346 397 346 421 334 423 334 430 330 432 330 460 317 462 317 475 311 496 304 503 303 507 301 511 301 512 300 520 299 521 298 526 298 527 297 532 297 533 296 550 295 551 294 622 294 624 295 626 298 625 327 622 330 607 330 606 331 601 331 596 335 596 340 600 343 608 343 609 342 614 342 615 341 630 339 631 338 637 338 640 341 636 343 629 344 623 347 626 347 633 344 637 344 642 342 646 342 651 340 660 339 661 338 674 336 675 335 693 334 694 333 698 333 703 331 717 329 722 327 726 327 727 326 731 326 732 325 736 325 742 323 747 323 748 322 759 321 760 320 767 320 768 321 773 321 783 324 798 332 809 340 839 367 866 368 867 369 883 369 884 370 898 370 899 371 913 371 914 372 922 372 923 373 931 373 938 375 944 375 945 376 955 377 956 378 961 377 952 376 946 374 934 373 933 372 927 372 926 371 918 371 917 370 890 369 889 368 873 368 872 367 857 367 856 366 841 366 810 339 796 329 781 322 775 320 771 320 770 319 751 320 750 321 725 325 720 327 706 329 705 330 692 332 691 333 678 333 677 334 663 336 662 337 644 340 643 341 638 337 628 337 627 338 623 338 622 339 618 339 612 341 606 341 605 342 599 341 597 337 598 335 602 332 618 332 619 331 623 331 626 328 627 297 624 293 620 293 619 292 615 280 617 277 617 274 614 271 611 270 595 270 594 271 585 272 576 275 576 277 578 279 583 290 582 292 566 292 565 293 538 294 537 295 519 297 514 299 510 299 509 300 498 302 494 304 491 304 479 308 476 310 471 311 461 316 449 320 422 333 411 337 400 343 398 343 391 347 389 347 384 350 369 355 366 357 331 367 316 369 315 370 310 370 309 371 304 371 298 373ZM578 276 579 275 582 275 591 272 596 272 597 271 609 271 610 272 613 272 616 275 614 278 614 281 618 292 617 293 592 293 591 292 586 292 584 290Z"};
+function carSvg(car, withSponsors){
+  const c = carColors(car);
+  const wheel = (cx,cy,r,rx,ry,rr,hub) => '<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="#15171a"/>'
+    + '<circle cx="'+cx+'" cy="'+cy+'" r="'+(r-14)+'" fill="none" stroke="'+c.tyres+'" stroke-width="7"/>'
+    + '<circle cx="'+rx+'" cy="'+ry+'" r="'+rr+'" fill="'+c.rims+'"/>'
+    + [0,1,2,3,4].map(i=>{ const a=i*Math.PI*2/5+0.3; return '<line x1="'+rx+'" y1="'+ry+'" x2="'+(rx+Math.cos(a)*(rr-3)).toFixed(1)+'" y2="'+(ry+Math.sin(a)*(rr-3)).toFixed(1)+'" stroke="#00000055" stroke-width="4"/>'; }).join('')
+    + '<circle cx="'+rx+'" cy="'+ry+'" r="'+(rr-12)+'" fill="none" stroke="#00000055" stroke-width="3"/>'
+    + '<circle cx="'+rx+'" cy="'+ry+'" r="'+hub+'" fill="#2a2e34"/><circle cx="'+rx+'" cy="'+ry+'" r="'+(hub*0.4).toFixed(1)+'" fill="#111"/>';
+  const sp = withSponsors ? SPONSORS.map(s=>'<text x="'+s.x+'" y="'+s.y+'" font-size="'+s.size+'" font-weight="700" letter-spacing=".5" fill="'+ink(c[s.on])+'" font-family="Lexend,Arial,sans-serif">'+s.name+'</text>').join('') : '';
+  return '<svg viewBox="90 255 1170 285" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="La macchina vista di lato">'
+  + '<ellipse cx="675" cy="529" rx="560" ry="9" fill="#000" opacity=".28"/>'
+  + '<path d="'+CARP.BODY+'" fill="'+c.body+'"/>'
+  + '<path d="'+CARP.REAR+'" fill="'+c.wings+'"/><path d="'+CARP.FRONT+'" fill="'+c.wings+'"/>'
+  + '<path d="'+CARP.ACCR+'" fill="'+c.accent+'"/><path d="'+CARP.ACCF+'" fill="'+c.accent+'"/>'
+  + '<path d="M 345 458 C 480 426 700 402 885 410" fill="none" stroke="'+c.accent+'" stroke-width="9" stroke-linecap="round"/>'
+  + '<path d="'+CARP.COCK+'" fill="#15171a"/>'
+  + '<path d="'+CARP.LINES+'" fill="#15171a" fill-rule="evenodd"/>'
+  + wheel(244.5,447.5,83,238.5,449,48,15) + wheel(1008.5,448.5,80,1011.5,449,48,13)
+  + sp + '</svg>';
+}
+function carTopSvg(car){
+  const c = carColors(car);
+  const tire = (x,y,w,h) => '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="6" fill="#15171a"/><rect x="'+(x+4)+'" y="'+(y+(y<110?h-5:1))+'" width="'+(w-8)+'" height="4" rx="2" fill="'+c.tyres+'"/>';
+  return '<svg viewBox="0 0 540 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="La macchina vista dall\'alto">'
+  // ruote dietro il corpo
+  + tire(80,44,64,30) + tire(80,146,64,30) + tire(376,58,56,26) + tire(376,136,56,26)
+  + '<g stroke="#2a2e34" stroke-width="3" stroke-linecap="round"><line x1="150" y1="92" x2="130" y2="76"/><line x1="150" y1="128" x2="130" y2="144"/><line x1="380" y1="100" x2="404" y2="84"/><line x1="380" y1="120" x2="404" y2="136"/></g>'
+  // ala posteriore
+  + '<rect x="30" y="42" width="40" height="136" rx="3" fill="'+c.wings+'"/>'
+  + '<rect x="42" y="42" width="3" height="136" fill="#00000033"/>'
+  + '<rect x="26" y="36" width="48" height="9" rx="2" fill="'+c.accent+'"/><rect x="26" y="175" width="48" height="9" rx="2" fill="'+c.accent+'"/>'
+  // corpo
+  + '<path d="M 484 104 L 430 98 L 372 92 L 320 88 L 290 82 C 270 78 250 66 230 62 L 170 66 L 110 80 L 70 90 L 62 96 L 62 124 L 70 130 L 110 140 L 170 154 L 230 158 C 250 154 270 142 290 138 L 320 132 L 372 128 L 430 122 L 484 116 Z" fill="'+c.body+'"/>'
+  + '<path d="M 100 107 L 484 107 L 484 113 L 100 113 Z" fill="'+c.accent+'"/>'
+  + '<path d="M 210 74 C 250 82 280 92 300 100 M 210 146 C 250 138 280 128 300 120" fill="none" stroke="'+c.accent+'" stroke-width="3" stroke-linecap="round" opacity=".85"/>'
+  + '<ellipse cx="238" cy="73" rx="7" ry="9" fill="#00000055"/><ellipse cx="238" cy="147" rx="7" ry="9" fill="#00000055"/>'
+  // cockpit
+  + '<ellipse cx="276" cy="110" rx="22" ry="10" fill="#15171a"/>'
+  + '<path d="M 252 100 C 262 90 296 92 304 110 C 296 128 262 130 252 120" fill="none" stroke="#2a2e34" stroke-width="3.5" stroke-linecap="round"/>'
+  // ala anteriore
+  + '<rect x="484" y="42" width="18" height="136" rx="3" fill="'+c.wings+'"/>'
+  + '<rect x="476" y="36" width="34" height="9" rx="2" fill="'+c.accent+'"/><rect x="476" y="175" width="34" height="9" rx="2" fill="'+c.accent+'"/>'
+  + '</svg>';
+}
+function carEditor(){
+  const L = S.current.leagues, draft = carColors(S.current.car);
+  const prev = h('div',{class:'car'});
+  const paint = () => { prev.innerHTML = carTopSvg(draft) + carSvg(draft, true); };
+  const rows = PARTS.map(([k,label])=>{
+    const sw = h('div',{class:'row sws'});
+    const mark = () => [...sw.children].forEach(b=>{ if (b.dataset && b.dataset.c) b.classList.toggle('on', b.dataset.c === draft[k]); });
+    const pick = h('input',{type:'color',value:draft[k],'aria-label':label,oninput:e=>{ draft[k] = e.target.value.toLowerCase(); paint(); mark(); }});
+    PRESETS.forEach(p=>sw.append(h('button',{type:'button',class:'sw',style:'background:'+p,'data-c':p,'aria-label':label+' '+p,onclick:()=>{ draft[k]=p; pick.value=p; paint(); mark(); }})));
+    sw.append(pick); mark();
+    return h('div',{},h('label',{},label),sw);
+  });
+  paint();
+  const err = h('div',{class:'err'}), ok = h('div',{class:'ok'});
+  const b = h('button',{class:'btn go',onclick:()=>act(b,err,async()=>{
+    ok.textContent = '';
+    const {error} = await sb.from('members').update({car:draft}).eq('league_id',L.id).eq('user_id',S.uid);
+    if (error) throw error;
+    S.current.car = Object.assign({}, draft);
+    const mm = S.members.find(m=>m.user_id===S.uid); if (mm) mm.car = Object.assign({}, draft);
+    ok.textContent = 'Macchina salvata!';
+  })},'Salva la macchina');
+  return h('div',{class:'card'},h('h2',{},'La tua macchina'),prev,h('div',{style:'height:10px'}),rows,b,ok,err);
+}
+
 function viewLeague(){
   const L = S.current.leagues, me = S.current;
   const link = location.origin + location.pathname + '?lega=' + L.code;
@@ -185,6 +281,7 @@ function viewLeague(){
   }
   box.append(h('div',{class:'card'},h('h2',{},L.name),
     h('p',{class:'msg'},'La tua squadra: ',h('b',{class:'me'},me.team_name),' (',me.display_name,')')));
+  box.append(carEditor());
   const inp = h('input',{value:link,readOnly:true,onclick:e=>e.target.select()});
   const cp = h('button',{class:'btn sm',onclick:async()=>{ try{ await navigator.clipboard.writeText(link); cp.textContent='Copiato!'; }catch(e){ inp.select(); cp.textContent='Seleziona e copia'; } }},'Copia');
   box.append(h('div',{class:'card'},h('h2',{},'Invita i tuoi amici'),
@@ -192,14 +289,15 @@ function viewLeague(){
     h('div',{class:'link'},inp,cp),
     h('div',{class:'row'},h('a',{class:'btn sm',style:'text-decoration:none',href:'https://wa.me/?text='+encodeURIComponent(msg),target:'_blank',rel:'noopener'},'Invia su WhatsApp'))));
   box.append(h('div',{class:'card'},h('h2',{},'Partecipanti ('+S.members.length+')'),
-    S.members.map(m=>h('div',{class:'mem'},h('span',{class:m.user_id===S.uid?'me':''},m.team_name),h('small',{},m.display_name)))));
+    S.members.map(m=>{ const mini = h('div',{class:'mini'}); mini.innerHTML = carSvg(m.car,false);
+      return h('div',{class:'mem'},h('div',{},h('span',{class:m.user_id===S.uid?'me':''},m.team_name),h('br'),h('small',{},m.display_name)),mini); })));
   if (S.recovery){
     box.append(h('div',{class:'card'},h('h2',{},'Il tuo codice di recupero'),
       h('p',{class:'msg'},'Salvalo (anche con uno screenshot). Se cambi telefono ti serve per ritrovare la tua squadra. Non darlo a nessuno.'),
       h('div',{class:'rec'},S.recovery)));
   }
   box.append(h('div',{class:'card soon'},h('h2',{},'Prossimamente'),
-    h('p',{class:'msg'},'La tua macchina 2D, la formazione, il circuito della prossima gara e la classifica.')));
+    h('p',{class:'msg'},'La formazione con i crediti, il circuito della prossima gara e la classifica.')));
   box.append(h('div',{class:'row'},h('button',{class:'btn sm',onclick:()=>{S.view='forms';render();}},'Crea o entra in un altro campionato')));
   return box;
 }
