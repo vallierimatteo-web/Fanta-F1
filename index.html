@@ -16,8 +16,8 @@ h2{font-size:18px;margin:0 0 10px}
 .sub{color:var(--mut);font-size:14px;margin:2px 0 18px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
 label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
-input{width:100%;font:inherit;font-size:16px;background:#252c36;color:var(--txt);border:2px solid var(--line);border-radius:10px;padding:10px 12px}
-input:focus{outline:none;border-color:var(--acc)}
+input,select{width:100%;font:inherit;font-size:16px;background:#252c36;color:var(--txt);border:2px solid var(--line);border-radius:10px;padding:10px 12px}
+input:focus,select:focus{outline:none;border-color:var(--acc)}
 .btn{font:inherit;font-size:16px;background:#252c36;color:var(--txt);border:2px solid transparent;border-radius:10px;padding:11px 16px;cursor:pointer;margin-top:12px}
 .btn.go{background:var(--acc);color:#fff;font-weight:600;width:100%}
 .btn:disabled{opacity:.5;cursor:wait}
@@ -147,32 +147,43 @@ async function afterJoin(res){
 }
 
 // ---------- schermate ----------
+// Campo scherzo: serve solo a farsi due risate. Non viene inviato e non viene salvato da nessuna parte.
+const GENDERS = ['Gay','Lesbica','Bisessuale','Pansessuale','Asessuale','Transgender','Non binario','Genderfluid','Queer','Intersessuale','Demisessuale','Aromantico','Altro (+)'];
+function mkGender(){
+  return h('select',{'aria-label':'Sesso'}, h('option',{value:'',disabled:true,selected:true},'Scegli...'), GENDERS.map(x=>h('option',{value:x},x)));
+}
+const genderBlock = g => [h('label',{},'Sesso (campo inutile, non viene salvato)'), g];
+
 function formCreate(){
   const n = h('input',{maxlength:'40',placeholder:'es. Amici del GP'});
   const d = h('input',{maxlength:'24',placeholder:'es. Luca'});
   const t = h('input',{maxlength:'30',placeholder:'es. Scuderia Fulmine'});
+  const g = mkGender();
   const err = h('div',{class:'err'});
   const b = h('button',{class:'btn go',onclick:()=>act(b,err,async()=>{
+    need(g.value,'il sesso (è uno scherzo, ma devi sceglierlo!)');
     const {data,error} = await sb.rpc('create_league',{p_name:need(n.value,'il nome del campionato'),p_display:need(d.value,'il tuo nome'),p_team:need(t.value,'il nome della tua squadra')});
     if (error) throw error; await afterJoin(data);
   })},'Crea il campionato');
   return h('div',{class:'card'},h('h2',{},'Crea un campionato'),
-    h('label',{},'Nome del campionato'),n,h('label',{},'Il tuo nome'),d,h('label',{},'Nome della tua squadra'),t,b,err);
+    h('label',{},'Nome del campionato'),n,h('label',{},'Il tuo nome'),d,genderBlock(g),h('label',{},'Nome della tua squadra'),t,b,err);
 }
 function formJoin(code, leagueName){
   const c = code ? null : h('input',{maxlength:'12',placeholder:'es. 3F9A1C'});
   const d = h('input',{maxlength:'24',placeholder:'es. Marco'});
   const t = h('input',{maxlength:'30',placeholder:'es. Team Tornado'});
+  const g = mkGender();
   const err = h('div',{class:'err'});
   const b = h('button',{class:'btn go',onclick:()=>act(b,err,async()=>{
     const cd = code || need(c.value,'il codice del campionato');
+    need(g.value,'il sesso (è uno scherzo, ma devi sceglierlo!)');
     const {data,error} = await sb.rpc('join_league',{p_code:cd,p_display:need(d.value,'il tuo nome'),p_team:need(t.value,'il nome della tua squadra')});
     if (error) throw error; await afterJoin(data);
   })},'Entra');
   return h('div',{class:'card'},
     h('h2',{},leagueName ? ('Ti hanno invitato in: ' + leagueName) : 'Entra con un codice'),
     c ? [h('label',{},'Codice del campionato'),c] : null,
-    h('label',{},'Il tuo nome'),d,h('label',{},'Nome della tua squadra'),t,b,err);
+    h('label',{},'Il tuo nome'),d,genderBlock(g),h('label',{},'Nome della tua squadra'),t,b,err);
 }
 function formRecover(){
   const r = h('input',{maxlength:'14',placeholder:'es. 1A2B3-4C5D6'});
@@ -222,34 +233,10 @@ function carSvg(car, withSponsors){
   + wheel(244.5,447.5,83,238.5,449,48,15) + wheel(1008.5,448.5,80,1011.5,449,48,13)
   + sp + '</svg>';
 }
-function carTopSvg(car){
-  const c = carColors(car);
-  const tire = (x,y,w,h) => '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="6" fill="#15171a"/><rect x="'+(x+4)+'" y="'+(y+(y<110?h-5:1))+'" width="'+(w-8)+'" height="4" rx="2" fill="'+c.tyres+'"/>';
-  return '<svg viewBox="0 0 540 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="La macchina vista dall\'alto">'
-  // ruote dietro il corpo
-  + tire(80,44,64,30) + tire(80,146,64,30) + tire(376,58,56,26) + tire(376,136,56,26)
-  + '<g stroke="#2a2e34" stroke-width="3" stroke-linecap="round"><line x1="150" y1="92" x2="130" y2="76"/><line x1="150" y1="128" x2="130" y2="144"/><line x1="380" y1="100" x2="404" y2="84"/><line x1="380" y1="120" x2="404" y2="136"/></g>'
-  // ala posteriore
-  + '<rect x="30" y="42" width="40" height="136" rx="3" fill="'+c.wings+'"/>'
-  + '<rect x="42" y="42" width="3" height="136" fill="#00000033"/>'
-  + '<rect x="26" y="36" width="48" height="9" rx="2" fill="'+c.accent+'"/><rect x="26" y="175" width="48" height="9" rx="2" fill="'+c.accent+'"/>'
-  // corpo
-  + '<path d="M 484 104 L 430 98 L 372 92 L 320 88 L 290 82 C 270 78 250 66 230 62 L 170 66 L 110 80 L 70 90 L 62 96 L 62 124 L 70 130 L 110 140 L 170 154 L 230 158 C 250 154 270 142 290 138 L 320 132 L 372 128 L 430 122 L 484 116 Z" fill="'+c.body+'"/>'
-  + '<path d="M 100 107 L 484 107 L 484 113 L 100 113 Z" fill="'+c.accent+'"/>'
-  + '<path d="M 210 74 C 250 82 280 92 300 100 M 210 146 C 250 138 280 128 300 120" fill="none" stroke="'+c.accent+'" stroke-width="3" stroke-linecap="round" opacity=".85"/>'
-  + '<ellipse cx="238" cy="73" rx="7" ry="9" fill="#00000055"/><ellipse cx="238" cy="147" rx="7" ry="9" fill="#00000055"/>'
-  // cockpit
-  + '<ellipse cx="276" cy="110" rx="22" ry="10" fill="#15171a"/>'
-  + '<path d="M 252 100 C 262 90 296 92 304 110 C 296 128 262 130 252 120" fill="none" stroke="#2a2e34" stroke-width="3.5" stroke-linecap="round"/>'
-  // ala anteriore
-  + '<rect x="484" y="42" width="18" height="136" rx="3" fill="'+c.wings+'"/>'
-  + '<rect x="476" y="36" width="34" height="9" rx="2" fill="'+c.accent+'"/><rect x="476" y="175" width="34" height="9" rx="2" fill="'+c.accent+'"/>'
-  + '</svg>';
-}
 function carEditor(){
   const L = S.current.leagues, draft = carColors(S.current.car);
   const prev = h('div',{class:'car'});
-  const paint = () => { prev.innerHTML = carTopSvg(draft) + carSvg(draft, true); };
+  const paint = () => { prev.innerHTML = carSvg(draft, true); };
   const rows = PARTS.map(([k,label])=>{
     const sw = h('div',{class:'row sws'});
     const mark = () => [...sw.children].forEach(b=>{ if (b.dataset && b.dataset.c) b.classList.toggle('on', b.dataset.c === draft[k]); });
