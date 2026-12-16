@@ -148,11 +148,11 @@ async function afterJoin(res){
 
 // ---------- schermate ----------
 // Campo scherzo: serve solo a farsi due risate. Non viene inviato e non viene salvato da nessuna parte.
-const GENDERS = ['Gay','Lesbica','Bisessuale','Pansessuale','Asessuale','Transgender','Non binario','Genderfluid','Queer','Intersessuale','Demisessuale','Aromantico','Altro (+)'];
+const GENDERS = ['Gay','Lesbica','Bisessuale','Pansessuale','Asessuale','Transgender','Non binario','Genderfluid','Queer','Intersessuale','Demisessuale','Aromantico'];
 function mkGender(){
   return h('select',{'aria-label':'Sesso'}, h('option',{value:'',disabled:true,selected:true},'Scegli...'), GENDERS.map(x=>h('option',{value:x},x)));
 }
-const genderBlock = g => [h('label',{},'Sesso (campo inutile, non viene salvato)'), g];
+const genderBlock = g => [h('label',{},'Sesso'), g];
 
 function formCreate(){
   const n = h('input',{maxlength:'40',placeholder:'es. Amici del GP'});
