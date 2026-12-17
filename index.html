@@ -187,20 +187,20 @@ async function afterJoin(res){
 
 // ---------- schermate ----------
 // Campo scherzo: serve solo a farsi due risate. Non viene inviato e non viene salvato da nessuna parte.
-const GENDERS = ['Gay','Lesbica','Bisessuale','Pansessuale','Asessuale','Transgender','Non binario','Genderfluid','Queer','Intersessuale','Demisessuale','Aromantico','Altro (+)'];
+const GENDERS = ['Gay','Lesbica','Bisessuale','Pansessuale','Asessuale','Transgender','Non binario','Genderfluid','Queer','Intersessuale','Demisessuale','Aromantico'];
 function mkGender(){
   return h('select',{'aria-label':'Sesso'}, h('option',{value:'',disabled:true,selected:true},'Scegli...'), GENDERS.map(x=>h('option',{value:x},x)));
 }
-const genderBlock = g => [h('label',{},'Sesso (campo inutile, non viene salvato)'), g];
+const genderBlock = g => [h('label',{},'Sesso'), g];
 
 function formCreate(){
-  const n = h('input',{maxlength:'40',placeholder:'es. Amici del GP'});
-  const d = h('input',{maxlength:'24',placeholder:'es. Luca'});
-  const t = h('input',{maxlength:'30',placeholder:'es. Scuderia Fulmine'});
+  const n = h('input',{maxlength:'40',placeholder:'es. Azzali Gay'});
+  const d = h('input',{maxlength:'24',placeholder:'es. Baro comunista'});
+  const t = h('input',{maxlength:'30',placeholder:'es. prendilo in culo'});
   const g = mkGender(); const car = carColors(null);
   const err = h('div',{class:'err'});
   const b = h('button',{class:'btn go',onclick:()=>act(b,err,async()=>{
-    need(g.value,'il sesso (è uno scherzo, ma devi sceglierlo!)');
+    need(g.value,'metti il sesso (anche se non lo fai!)');
     const {data,error} = await sb.rpc('create_league',{p_name:need(n.value,'il nome del campionato'),p_display:need(d.value,'il tuo nome'),p_team:need(t.value,'il nome della tua squadra'),p_car:car});
     if (error) throw error; await afterJoin(data);
   })},'Crea il campionato');
@@ -215,7 +215,7 @@ function formJoin(code, leagueName){
   const err = h('div',{class:'err'});
   const b = h('button',{class:'btn go',onclick:()=>act(b,err,async()=>{
     const cd = code || need(c.value,'il codice del campionato');
-    need(g.value,'il sesso (è uno scherzo, ma devi sceglierlo!)');
+    need(g.value,'il sesso (come ti identifichi? (tanto so che sei gay))');
     const {data,error} = await sb.rpc('join_league',{p_code:cd,p_display:need(d.value,'il tuo nome'),p_team:need(t.value,'il nome della tua squadra'),p_car:car});
     if (error) throw error; await afterJoin(data);
   })},'Entra');
@@ -571,12 +571,14 @@ function viewEnter(){
 // ---------- la macchina 2D ----------
 // Gli sponsor sono questi: cambia i nomi qui sotto (x, y, size = posizione e grandezza; on = su che colore sta il testo).
 const SPONSORS = [
-  {name:'VELOX OIL',   on:'body',  x:345, y:493, size:15},
-  {name:'TURBO COLA',  on:'body',  x:471, y:493, size:15},
-  {name:'PIXEL CLOUD', on:'body',  x:607, y:493, size:15},
-  {name:'NOVA BANK',   on:'body',  x:753, y:493, size:15},
-  {name:'ROCKET',      on:'wings', x:128, y:352, size:13},
-  {name:'APEX TYRES',  on:'wings', x:128, y:373, size:11}
+  {name:'BABY OIL',   on:'body',  x:345, y:493, size:15},
+  {name:'TURBO SBORRA',  on:'body',  x:471, y:493, size:15},
+  {name:'NFR', on:'body',  x:607, y:493, size:15},
+  {name:'SPERM BANK',   on:'body',  x:753, y:493, size:15},
+  {name:'SCEMO CHI LEGGE', on:'body', x:444, y:346, size:15},
+  {name:'PRON HUB', on:'body', x:345, y:394, size:18},
+  {name:'ONLY FANS',      on:'wings', x:128, y:352, size:13},
+  {name:'GAY. IT.',  on:'wings', x:128, y:373, size:11}
 ];
 const DEF_CAR = {body:'#e8332a', accent:'#ffffff', wings:'#1b1b1f', rims:'#c9ccd1', tyres:'#ffc800'};
 const PRESETS = ['#e8332a','#ff7a00','#ffc800','#2fbf71','#0aa5ff','#2a4bd7','#8a3ffc','#ff4fa3','#ffffff','#c9ccd1','#555b66','#111111'];
