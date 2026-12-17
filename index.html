@@ -62,6 +62,12 @@ input:focus,select:focus{outline:none;border-color:var(--acc)}
 .gap{margin-bottom:8px}
 .mem.col{flex-direction:column;align-items:stretch}
 .sum{margin-top:6px;font-size:14px}
+.car.edit{cursor:crosshair}
+.spr{display:flex;gap:8px;align-items:center;margin-top:8px}
+.spr .tab{flex:1;text-align:left}
+.hist summary{cursor:pointer;font-weight:600;font-size:16px;line-height:1.5}
+.hist summary small{font-weight:400;color:var(--mut)}
+.hist[open] summary{margin-bottom:10px}
 .row2{display:flex;justify-content:space-between;gap:10px}
 .tot{font-size:20px}
 .podium{display:flex;justify-content:center;align-items:flex-end;gap:8px;margin-top:10px}
@@ -187,20 +193,20 @@ async function afterJoin(res){
 
 // ---------- schermate ----------
 // Campo scherzo: serve solo a farsi due risate. Non viene inviato e non viene salvato da nessuna parte.
-const GENDERS = ['Gay','Lesbica','Bisessuale','Pansessuale','Asessuale','Transgender','Non binario','Genderfluid','Queer','Intersessuale','Demisessuale','Aromantico'];
+const GENDERS = ['Gay','Lesbica','Bisessuale','Pansessuale','Asessuale','Transgender','Non binario','Genderfluid','Queer','Intersessuale','Demisessuale','Aromantico','Altro (+)'];
 function mkGender(){
   return h('select',{'aria-label':'Sesso'}, h('option',{value:'',disabled:true,selected:true},'Scegli...'), GENDERS.map(x=>h('option',{value:x},x)));
 }
-const genderBlock = g => [h('label',{},'Sesso'), g];
+const genderBlock = g => [h('label',{},'Sesso (campo inutile, non viene salvato)'), g];
 
 function formCreate(){
-  const n = h('input',{maxlength:'40',placeholder:'es. Azzali Gay'});
-  const d = h('input',{maxlength:'24',placeholder:'es. Baro comunista'});
-  const t = h('input',{maxlength:'30',placeholder:'es. prendilo in culo'});
-  const g = mkGender(); const car = carColors(null);
+  const n = h('input',{maxlength:'40',placeholder:'es. Amici del GP'});
+  const d = h('input',{maxlength:'24',placeholder:'es. Luca'});
+  const t = h('input',{maxlength:'30',placeholder:'es. Scuderia Fulmine'});
+  const g = mkGender(); const car = newDraft(null);
   const err = h('div',{class:'err'});
   const b = h('button',{class:'btn go',onclick:()=>act(b,err,async()=>{
-    need(g.value,'metti il sesso (anche se non lo fai!)');
+    need(g.value,'il sesso (è uno scherzo, ma devi sceglierlo!)');
     const {data,error} = await sb.rpc('create_league',{p_name:need(n.value,'il nome del campionato'),p_display:need(d.value,'il tuo nome'),p_team:need(t.value,'il nome della tua squadra'),p_car:car});
     if (error) throw error; await afterJoin(data);
   })},'Crea il campionato');
@@ -211,11 +217,11 @@ function formJoin(code, leagueName){
   const c = code ? null : h('input',{maxlength:'12',placeholder:'es. 3F9A1C'});
   const d = h('input',{maxlength:'24',placeholder:'es. Marco'});
   const t = h('input',{maxlength:'30',placeholder:'es. Team Tornado'});
-  const g = mkGender(); const car = carColors(null);
+  const g = mkGender(); const car = newDraft(null);
   const err = h('div',{class:'err'});
   const b = h('button',{class:'btn go',onclick:()=>act(b,err,async()=>{
     const cd = code || need(c.value,'il codice del campionato');
-    need(g.value,'il sesso (come ti identifichi? (tanto so che sei gay))');
+    need(g.value,'il sesso (è uno scherzo, ma devi sceglierlo!)');
     const {data,error} = await sb.rpc('join_league',{p_code:cd,p_display:need(d.value,'il tuo nome'),p_team:need(t.value,'il nome della tua squadra'),p_car:car});
     if (error) throw error; await afterJoin(data);
   })},'Entra');
@@ -438,11 +444,13 @@ function podium(list){
 function resultsEntry(){
   const box = h('div',{class:'card'},h('h2',{},'Risultati e classifica'));
   const done = S.results.map(r=>r.round).sort((a,b)=>a-b);
+  const anyLocked = S.f1.races.some(r=>new Date(r.lock_at).getTime() <= Date.now());
   if (!done.length) box.append(h('p',{class:'msg'},'Dopo la prima gara qui trovi il podio e la classifica.'));
   else {
     box.append(h('button',{class:'btn go',onclick:()=>{S.resRound = done[done.length-1]; S.view='results'; render();}},'Podio e punti dell\'ultima gara'));
     box.append(h('button',{class:'btn go',onclick:()=>{S.view='standings'; render();}},'Classifica generale'));
   }
+  if (anyLocked) box.append(h('button',{class:'btn go',onclick:()=>{S.view='history'; render();}},'Storico di tutte le gare'));
   const started = S.f1.races.filter(r=>new Date(r.race_at).getTime() <= Date.now());
   if (isOwner() && started.length){
     const pending = started.filter(r=>!resOf(r.round));
@@ -455,6 +463,58 @@ function resultsEntry(){
 }
 
 function backBtn(){ return h('button',{class:'btn sm',onclick:()=>{S.view='league';render();}},'< Indietro'); }
+
+function playerDetail(x){
+  return h('div',{class:'mem col'},
+    h('div',{class:'row2'},h('span',{class:x.m.user_id===S.uid?'me':''},x.pos+'° '+x.m.team_name),h('b',{},x.total+' punti')),
+    x.sc ? h('div',{class:'sum'},
+      h('div',{},'Piloti: ',h('b',{},String(x.sc.drvTot)),' → '+x.sc.drv.map(d=>dName(d.id)+' '+d.p).join(', ')),
+      h('div',{},'Scuderia ('+tName(x.l.team_id)+'): ',h('b',{},String(x.sc.team))),
+      h('div',{},'Pronostici: ',h('b',{},String(x.sc.pred)),' → '+x.sc.checks.map(c=>c[0]+(c[1]?' ✓':' ✗')).join(', ')))
+    : h('small',{},'Non ha schierato la formazione: 0 punti'));
+}
+
+function realResult(res, race){
+  return h('div',{class:'sum'},
+    h('div',{},h('b',{},'Pole: '),dName(res.pole)),
+    h('div',{},h('b',{},'Classifica della gara: ')),
+    h('div',{class:'small'},res.top10.map((id,i)=>(i+1)+'° '+dName(id)).join(' · ')),
+    h('div',{},h('b',{},'Ultimo: '),dName(res.last)),
+    (race.is_sprint && res.sprint_top8) ? [h('div',{},h('b',{},'Sprint (primi 8): ')),h('div',{class:'small'},res.sprint_top8.map((id,i)=>(i+1)+'° '+dName(id)).join(' · '))] : null);
+}
+
+function viewHistory(){
+  const now = Date.now();
+  const races = S.f1.races.filter(r=>new Date(r.lock_at).getTime() <= now).sort((a,b)=>b.round-a.round);
+  const box = h('div',{}, backBtn(), h('div',{style:'height:12px'}),
+    h('h2',{},'Storico delle gare'),
+    h('p',{class:'small'},'Tocca una gara per vedere i risultati, i punti e le formazioni di tutti.'));
+  if (!races.length) box.append(h('div',{class:'card'},h('p',{class:'msg'},'Per ora non ci sono gare chiuse.')));
+  races.forEach(r=>{
+    const res = resOf(r.round);
+    let sub;
+    if (res){ const t = ranked(roundScores(r.round))[0]; sub = (t && t.total>0) ? ('Primo: '+t.m.team_name+' ('+t.total+' punti)') : 'Nessun punto'; }
+    else sub = 'Risultati non ancora inseriti';
+    const d = h('details',{class:'card hist'},
+      h('summary',{},h('span',{class:'flag'},flag(r.country_code)),' Gara '+r.round+' · '+r.name,h('br'),h('small',{},sub)));
+    if (res){
+      d.append(realResult(res, r));
+      d.append(h('h2',{style:'margin-top:14px'},'Punti e formazioni'));
+      ranked(roundScores(r.round)).forEach(x=>{
+        d.append(playerDetail(x));
+        if (x.l) d.append(h('div',{class:'sum small'},'Formazione schierata: scuderia '+tName(x.l.team_id)+' · piloti '+x.l.drivers.map(dName).join(', ')+' · pronostici → pole '+dName(x.l.pole)+', 1° '+dName(x.l.p1)+', 2° '+dName(x.l.p2)+', 3° '+dName(x.l.p3)+', ultimo '+dName(x.l.last)));
+      });
+    } else {
+      d.append(h('h2',{style:'margin-top:14px'},'Formazioni'));
+      S.members.forEach(m=>{
+        const l = S.allLineups.find(x=>x.user_id===m.user_id && x.round===r.round);
+        d.append(h('div',{class:'mem col'},h('span',{class:m.user_id===S.uid?'me':''},m.team_name), l ? summary(l) : h('small',{},'Non ha schierato la formazione')));
+      });
+    }
+    box.append(d);
+  });
+  return box;
+}
 
 function viewResults(){
   const done = S.results.map(r=>r.round).sort((a,b)=>a-b);
@@ -470,15 +530,7 @@ function viewResults(){
       (race.is_sprint && res.sprint_top8) ? h('p',{class:'msg'},'Sprint: 1° '+dName(res.sprint_top8[0])+' · 2° '+dName(res.sprint_top8[1])+' · 3° '+dName(res.sprint_top8[2])+' (punti 8-7-6-5-4-3-2-1 ai primi otto)') : null),
     h('div',{class:'card'},h('h2',{},'Il podio di questa gara'), podium(list)));
   const det = h('div',{class:'card'},h('h2',{},'Tutti i punti'),race.is_sprint ? h('p',{class:'small'},'In questa gara i punti dei piloti e della scuderia comprendono anche la Sprint.') : null);
-  list.forEach(x=>{
-    det.append(h('div',{class:'mem col'},
-      h('div',{class:'row2'},h('span',{class:x.m.user_id===S.uid?'me':''},x.pos+'° '+x.m.team_name),h('b',{},x.total+' punti')),
-      x.sc ? h('div',{class:'sum'},
-        h('div',{},'Piloti: ',h('b',{},String(x.sc.drvTot)),' → '+x.sc.drv.map(d=>dName(d.id)+' '+d.p).join(', ')),
-        h('div',{},'Scuderia ('+tName(x.l.team_id)+'): ',h('b',{},String(x.sc.team))),
-        h('div',{},'Pronostici: ',h('b',{},String(x.sc.pred)),' → '+x.sc.checks.map(c=>c[0]+(c[1]?' ✓':' ✗')).join(', ')))
-      : h('small',{},'Non ha schierato la formazione: 0 punti')));
-  });
+  list.forEach(x=>det.append(playerDetail(x)));
   box.append(det);
   return box;
 }
@@ -571,15 +623,25 @@ function viewEnter(){
 // ---------- la macchina 2D ----------
 // Gli sponsor sono questi: cambia i nomi qui sotto (x, y, size = posizione e grandezza; on = su che colore sta il testo).
 const SPONSORS = [
-  {name:'BABY OIL',   on:'body',  x:345, y:493, size:15},
-  {name:'TURBO SBORRA',  on:'body',  x:471, y:493, size:15},
-  {name:'NFR', on:'body',  x:607, y:493, size:15},
-  {name:'SPERM BANK',   on:'body',  x:753, y:493, size:15},
-  {name:'SCEMO CHI LEGGE', on:'body', x:444, y:346, size:15},
-  {name:'PRON HUB', on:'body', x:345, y:394, size:18},
-  {name:'ONLY FANS',      on:'wings', x:128, y:352, size:13},
-  {name:'GAY. IT.',  on:'wings', x:128, y:373, size:11}
+  {name:'VELOX OIL',   on:'body',  x:345, y:493, size:15},
+  {name:'TURBO COLA',  on:'body',  x:471, y:493, size:15},
+  {name:'PIXEL CLOUD', on:'body',  x:607, y:493, size:15},
+  {name:'NOVA BANK',   on:'body',  x:753, y:493, size:15},
+  {name:'ROCKET',      on:'wings', x:128, y:352, size:13},
+  {name:'APEX TYRES',  on:'wings', x:128, y:373, size:11}
 ];
+// Sponsor tra cui gli amici possono scegliere (aggiungi o togli nomi qui).
+const SPONSOR_NAMES = ['VELOX OIL','TURBO COLA','PIXEL CLOUD','NOVA BANK','ROCKET','APEX TYRES','BARBIE','CICCIONIS','COCK COLA','SPACE PATTY','NIKE','NFR','CICCIO BURGER','EPSTEIN','DUREX','YEEZY','FULL GAS','SBORROPESO','FENTY','OAKLEY','PORN HUB','SOFI RYAN','CRISTIAN NOT DIOR'];
+const MAX_SPONS = 6, SPON_SIZE = 14;
+const SPON_START = [[345,493],[475,493],[610,493],[750,493],[130,360],[843,395]];
+const esc = t => String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Legge gli sponsor di una macchina. Accetta SOLO nomi della lista e numeri dentro il disegno.
+function carSponsors(c){
+  if (!c || !Array.isArray(c.sponsors)) return null;   // null = macchina vecchia (sponsor di default)
+  return c.sponsors.filter(x=>x && SPONSOR_NAMES.includes(x.name) && isFinite(+x.x) && isFinite(+x.y))
+    .slice(0, MAX_SPONS).map(x=>({name:x.name, x:Math.min(1250,Math.max(100,Math.round(+x.x))), y:Math.min(535,Math.max(265,Math.round(+x.y)))}));
+}
+function newDraft(car){ const d = carColors(car); const sp = carSponsors(car); d.sponsors = sp ? sp.map(x=>Object.assign({},x)) : []; return d; }
 const DEF_CAR = {body:'#e8332a', accent:'#ffffff', wings:'#1b1b1f', rims:'#c9ccd1', tyres:'#ffc800'};
 const PRESETS = ['#e8332a','#ff7a00','#ffc800','#2fbf71','#0aa5ff','#2a4bd7','#8a3ffc','#ff4fa3','#ffffff','#c9ccd1','#555b66','#111111'];
 const PARTS = [['body','Carrozzeria'],['accent','Dettagli'],['wings','Ali'],['rims','Cerchi'],['tyres','Fascia gomme']];
@@ -587,7 +649,7 @@ const okHex = c => /^#[0-9a-fA-F]{6}$/.test(c || '');
 function carColors(c){ const o = {}; for (const k in DEF_CAR) o[k] = okHex(c && c[k]) ? c[k].toLowerCase() : DEF_CAR[k]; return o; }
 function ink(hex){ const n = parseInt(hex.slice(1),16); const l = (0.299*(n>>16&255) + 0.587*(n>>8&255) + 0.114*(n&255))/255; return l > 0.6 ? '#111111' : '#ffffff'; }
 const CARP = {"BODY": "M99 327 113 384 117 413 159 426 161 428 161 459 163 469 167 480 177 497 185 506 201 518 217 525 232 528 252 528 276 522 288 516 299 508 308 499 316 488 329 489 329 502 438 506 747 507 772 505 896 505 897 502 892 494 892 463 893 457 897 451 926 452 928 454 929 466 934 481 948 502 959 512 970 519 988 526 999 528 1018 528 1029 526 1052 516 1060 510 1070 500 1077 490 1083 478 1089 457 1104 457 1111 459 1111 494 1113 496 1185 503 1206 503 1217 500 1236 487 1247 486 1252 483 1252 480 1249 477 1241 474 1232 473 1230 468 1224 462 1207 452 1193 446 1189 442 1180 427 1176 424 1170 422 1121 421 1080 408 1075 404 1068 394 1056 383 1038 373 1025 369 997 368 981 372 971 377 958 377 917 370 841 366 810 339 796 329 781 322 770 319 751 320 691 333 678 333 653 339 627 337 627 297 624 293 619 292 617 287 617 274 611 270 595 270 576 275 580 283 579 292 538 294 498 302 449 320 400 343 366 357 331 367 292 374 281 374 266 368 260 331 257 325 254 325 246 333 243 334 230 333 219 324 210 323 198 314 191 307 188 300 126 298 126 321 119 326Z", "REAR": "M126 298 126 321 119 326 99 327 113 384 117 413 159 426 161 428 161 459 165 475 177 497 192 512 209 522 225 527 252 528 269 524 269 369 266 368 260 331 258 326 254 325 246 333 243 334 233 334 226 331 217 323 210 323 198 314 191 307 188 300Z", "FRONT": "M1106 418 1106 458 1111 459 1111 494 1113 496 1197 503 1197 448 1189 442 1179 426 1170 422 1121 421 1113 418Z", "ACCR": "M126 298 126 321 119 326 100 326 99 331 113 384 117 413 129 417 129 298Z", "ACCF": "M1106 418 1106 458 1111 459 1111 494 1113 496 1124 497 1124 421 1113 418Z", "COCK": "M800 352 793 345 777 336 769 334 748 334 684 348 684 358 693 367 698 369 787 370 798 366 798 363 800 362Z", "LINES": "M923 450 906 450 905 449 896 449 895 450 869 450 868 451 858 451 857 452 850 452 849 453 843 453 842 454 843 453 868 452 869 451 893 451 894 453 891 460 891 496 895 501 894 504 766 504 765 505 741 505 740 506 704 506 703 505 692 505 691 504 709 498 731 487 733 485 757 474 785 466 798 464 793 464 792 465 787 465 782 467 778 467 755 474 743 480 741 480 737 483 707 498 683 505 525 505 524 506 485 506 484 505 445 505 444 504 412 504 411 503 334 501 330 499 335 494 336 490 334 488 331 488 330 487 324 487 323 486 322 488 333 489 335 491 328 500 329 502 376 503 377 504 405 504 406 505 437 505 438 506 473 506 474 507 529 507 530 506 747 507 748 506 771 506 772 505 896 505 897 502 892 494 892 463 893 462 893 457 897 451 920 451 923 452ZM690 505 691 504 692 505 691 506ZM1084 409 1085 411 1103 416 1106 418 1111 419 1113 421 1111 423 1111 436 1112 437 1112 453 1111 454 1112 455 1110 457 1108 456 1097 456 1096 455 1093 455 1093 457 1104 457 1105 458 1110 458 1112 460 1111 463 1111 494 1113 496 1128 497 1129 498 1138 498 1139 499 1162 500 1163 501 1172 501 1173 502 1184 502 1185 503 1206 503 1207 502 1211 502 1217 500 1220 497 1223 496 1236 487 1239 486 1247 486 1252 483 1252 480 1249 477 1241 474 1232 473 1230 468 1224 462 1218 458 1209 454 1207 452 1193 446 1189 442 1180 427 1174 423 1171 423 1170 422 1146 422 1145 421 1121 421ZM1194 449 1195 448 1198 450 1200 450 1223 463 1229 469 1231 474 1243 476 1251 481 1246 485 1240 485 1239 484 1218 497 1216 494 1213 482ZM1113 423 1116 421 1117 422 1136 422 1137 423 1169 423 1175 425 1181 431 1206 473 1210 478 1213 485 1216 498 1212 500 1204 501 1203 502 1191 502 1190 501 1178 501 1177 500 1166 500 1165 499 1156 499 1155 498 1144 498 1143 497 1114 495 1112 493 1112 474 1113 473ZM809 362 805 360 804 355 801 351 789 341 777 335 770 333 747 333 746 334 722 338 717 340 713 340 708 342 694 344 689 346 680 347 672 350 672 351 678 353 694 369 697 370 737 370 738 371 772 371 773 372 782 372 783 371 788 371 797 368 801 363ZM803 360 798 362 798 365 796 367 786 370 699 369 694 367 684 356 678 352 677 350 682 348 705 344 714 341 718 341 723 339 727 339 728 338 732 338 733 337 737 337 743 335 748 335 749 334 768 334 769 335 776 336 792 345 802 355ZM99 327 99 331 100 332 100 335 101 336 101 339 102 340 102 343 103 344 103 347 104 348 104 351 105 352 105 355 108 363 108 366 111 375 111 379 113 384 115 399 116 400 117 413 129 417 132 417 158 426 158 424 146 420 143 420 127 414 124 414 118 411 117 398 116 397 116 392 113 382 112 373 111 372 110 365 108 361 108 358 100 329 101 328 117 328 124 325 126 323 128 319 128 309 127 308 127 302 126 301 128 299 129 300 186 301 188 303 190 308 197 315 205 320 206 322 205 324 194 325 193 326 176 326 175 325 165 324 158 321 158 322 164 325 175 326 176 327 193 327 194 326 201 326 208 324 215 324 216 325 213 327 213 343 214 344 214 349 216 354 216 360 214 364 217 362 217 352 216 351 215 342 214 341 214 328 217 325 225 332 232 335 244 335 248 333 254 327 256 327 259 332 259 337 261 343 263 359 264 361 265 361 264 354 263 353 263 348 262 347 262 342 260 336 260 331 257 325 254 325 246 333 243 334 233 334 226 331 219 324 217 323 210 323 206 319 198 314 191 307 188 300 182 300 181 299 126 298 125 299 125 304 127 311 127 319 126 321 119 326 114 326 113 327 101 327 100 326ZM293 373 295 375 296 374 307 373 313 371 318 371 319 370 323 370 324 369 328 369 329 368 333 368 334 367 349 364 356 361 365 359 368 357 390 349 395 346 397 346 421 334 423 334 430 330 432 330 460 317 462 317 475 311 496 304 503 303 507 301 511 301 512 300 520 299 521 298 526 298 527 297 532 297 533 296 550 295 551 294 622 294 624 295 626 298 625 327 622 330 607 330 606 331 601 331 596 335 596 340 600 343 608 343 609 342 614 342 615 341 630 339 631 338 637 338 640 341 636 343 629 344 623 347 626 347 633 344 637 344 642 342 646 342 651 340 660 339 661 338 674 336 675 335 693 334 694 333 698 333 703 331 717 329 722 327 726 327 727 326 731 326 732 325 736 325 742 323 747 323 748 322 759 321 760 320 767 320 768 321 773 321 783 324 798 332 809 340 839 367 866 368 867 369 883 369 884 370 898 370 899 371 913 371 914 372 922 372 923 373 931 373 938 375 944 375 945 376 955 377 956 378 961 377 952 376 946 374 934 373 933 372 927 372 926 371 918 371 917 370 890 369 889 368 873 368 872 367 857 367 856 366 841 366 810 339 796 329 781 322 775 320 771 320 770 319 751 320 750 321 725 325 720 327 706 329 705 330 692 332 691 333 678 333 677 334 663 336 662 337 644 340 643 341 638 337 628 337 627 338 623 338 622 339 618 339 612 341 606 341 605 342 599 341 597 337 598 335 602 332 618 332 619 331 623 331 626 328 627 297 624 293 620 293 619 292 615 280 617 277 617 274 614 271 611 270 595 270 594 271 585 272 576 275 576 277 578 279 583 290 582 292 566 292 565 293 538 294 537 295 519 297 514 299 510 299 509 300 498 302 494 304 491 304 479 308 476 310 471 311 461 316 449 320 422 333 411 337 400 343 398 343 391 347 389 347 384 350 369 355 366 357 331 367 316 369 315 370 310 370 309 371 304 371 298 373ZM578 276 579 275 582 275 591 272 596 272 597 271 609 271 610 272 613 272 616 275 614 278 614 281 618 292 617 293 592 293 591 292 586 292 584 290Z"};
-function carSvg(car, withSponsors){
+function carSvg(car, withSponsors, hi){
   const c = carColors(car);
   const wheel = (cx,cy,r,rx,ry,rr,hub) => '<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="#15171a"/>'
     + '<circle cx="'+cx+'" cy="'+cy+'" r="'+(r-14)+'" fill="none" stroke="'+c.tyres+'" stroke-width="7"/>'
@@ -595,7 +657,14 @@ function carSvg(car, withSponsors){
     + [0,1,2,3,4].map(i=>{ const a=i*Math.PI*2/5+0.3; return '<line x1="'+rx+'" y1="'+ry+'" x2="'+(rx+Math.cos(a)*(rr-3)).toFixed(1)+'" y2="'+(ry+Math.sin(a)*(rr-3)).toFixed(1)+'" stroke="#00000055" stroke-width="4"/>'; }).join('')
     + '<circle cx="'+rx+'" cy="'+ry+'" r="'+(rr-12)+'" fill="none" stroke="#00000055" stroke-width="3"/>'
     + '<circle cx="'+rx+'" cy="'+ry+'" r="'+hub+'" fill="#2a2e34"/><circle cx="'+rx+'" cy="'+ry+'" r="'+(hub*0.4).toFixed(1)+'" fill="#111"/>';
-  const sp = withSponsors ? SPONSORS.map(s=>'<text x="'+s.x+'" y="'+s.y+'" font-size="'+s.size+'" font-weight="700" letter-spacing=".5" fill="'+ink(c[s.on])+'" font-family="Lexend,Arial,sans-serif">'+s.name+'</text>').join('') : '';
+  let sp = '';
+  if (withSponsors){
+    const list = carSponsors(car);
+    if (list === null) sp = SPONSORS.map(s=>'<text x="'+s.x+'" y="'+s.y+'" font-size="'+s.size+'" font-weight="700" letter-spacing=".5" fill="'+ink(c[s.on])+'" font-family="Lexend,Arial,sans-serif">'+esc(s.name)+'</text>').join('');
+    else sp = list.map((s,i)=>{ const at = ' x="'+s.x+'" y="'+s.y+'" text-anchor="middle" font-size="'+SPON_SIZE+'" font-weight="700" letter-spacing=".5" font-family="Lexend,Arial,sans-serif"';
+      return '<text'+at+' fill="#111" stroke="#111" stroke-width="3.6" stroke-linejoin="round">'+esc(s.name)+'</text><text'+at+' fill="#fff">'+esc(s.name)+'</text>'
+      + (hi === i ? '<circle cx="'+s.x+'" cy="'+(s.y-5)+'" r="6" fill="none" stroke="#00b7ff" stroke-width="3"/>' : ''); }).join('');
+  }
   return '<svg viewBox="90 255 1170 285" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="La macchina vista di lato">'
   + '<ellipse cx="675" cy="529" rx="560" ry="9" fill="#000" opacity=".28"/>'
   + '<path d="'+CARP.BODY+'" fill="'+c.body+'"/>'
@@ -608,8 +677,35 @@ function carSvg(car, withSponsors){
   + sp + '</svg>';
 }
 function carPicker(draft){
-  const prev = h('div',{class:'car'});
-  const paint = () => { prev.innerHTML = carSvg(draft, true); };
+  const prev = h('div',{class:'car edit'});
+  if (!Array.isArray(draft.sponsors)) draft.sponsors = [];
+  let active = draft.sponsors.length ? 0 : -1;
+  const spons = h('div',{});
+  const paint = () => { prev.innerHTML = carSvg(draft, true, active); };
+  const drawSp = () => {
+    const free = SPONSOR_NAMES.filter(n=>!draft.sponsors.some(x=>x.name===n));
+    const sel = h('select',{'aria-label':'Aggiungi uno sponsor'}, h('option',{value:''},'Scegli uno sponsor...'), free.map(n=>h('option',{value:n},n)));
+    const add = h('button',{type:'button',class:'btn sm',onclick:()=>{
+      if (!sel.value || draft.sponsors.length >= MAX_SPONS) return;
+      const pos = SPON_START[draft.sponsors.length % SPON_START.length];
+      draft.sponsors.push({name:sel.value, x:pos[0], y:pos[1]}); active = draft.sponsors.length-1; drawSp(); paint();
+    }},'Aggiungi');
+    spons.replaceChildren(
+      h('h2',{style:'margin-top:18px'},'Sponsor ('+draft.sponsors.length+' su '+MAX_SPONS+')'),
+      h('p',{class:'msg'},'1) Scegli uno sponsor dalla lista e premi Aggiungi. 2) Tocca il suo nome qui sotto. 3) Tocca la macchina dove vuoi la scritta: il punto che tocchi è il centro.'),
+      draft.sponsors.length >= MAX_SPONS ? h('p',{class:'warn'},'Hai messo il massimo di sponsor. Togline uno per sceglierne un altro.') : h('div',{class:'link'},sel,add),
+      draft.sponsors.map((x,i)=>h('div',{class:'spr'},
+        h('button',{type:'button',class:'tab'+(i===active?' on':''),onclick:()=>{ active = i; drawSp(); paint(); }},x.name+(i===active?'  ← tocca la macchina':'')),
+        h('button',{type:'button',class:'btn sm','aria-label':'Togli '+x.name,onclick:()=>{ draft.sponsors.splice(i,1); active = draft.sponsors.length ? Math.min(active, draft.sponsors.length-1) : -1; drawSp(); paint(); }},'✕'))));
+  };
+  prev.onclick = e => {
+    if (active < 0 || !draft.sponsors[active]) return;
+    const svg = prev.querySelector('svg'); if (!svg) return;
+    const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    const q = pt.matrixTransform(svg.getScreenCTM().inverse());
+    draft.sponsors[active].x = Math.round(q.x); draft.sponsors[active].y = Math.round(q.y); paint();
+  };
+  drawSp();
   const rows = PARTS.map(([k,label])=>{
     const sw = h('div',{class:'row sws'});
     const mark = () => [...sw.children].forEach(b=>{ if (b.dataset && b.dataset.c) b.classList.toggle('on', b.dataset.c === draft[k]); });
@@ -619,7 +715,7 @@ function carPicker(draft){
     return h('div',{},h('label',{},label),sw);
   });
   paint();
-  return h('div',{},prev,h('div',{style:'height:10px'}),rows);
+  return h('div',{},prev,h('div',{style:'height:10px'}),rows,spons);
 }
 function carChoice(draft){
   return h('div',{class:'carbox'},h('h2',{style:'margin-top:18px'},'La tua macchina'),
@@ -631,12 +727,12 @@ function myCarBox(){
   return h('div',{},d,h('p',{class:'small'},S.current.team_name));
 }
 function viewCar(){
-  const draft = carColors(S.current.car), err = h('div',{class:'err'});
+  const draft = newDraft(S.current.car), err = h('div',{class:'err'});
   const b = h('button',{class:'btn go',onclick:()=>act(b,err,async()=>{
     const {error} = await sb.rpc('set_car',{p_league:S.current.league_id,p_car:draft});
     if (error) throw error;
-    S.current.car = Object.assign({}, draft); S.current.car_locked = true;
-    const mm = S.members.find(m=>m.user_id===S.uid); if (mm) mm.car = Object.assign({}, draft);
+    S.current.car = JSON.parse(JSON.stringify(draft)); S.current.car_locked = true;
+    const mm = S.members.find(m=>m.user_id===S.uid); if (mm) mm.car = JSON.parse(JSON.stringify(draft));
     S.view = 'league'; render();
   })},'Conferma la macchina');
   return h('div',{},h('div',{class:'card'},h('h2',{},'Scegli la tua macchina'),
@@ -702,6 +798,7 @@ function render(){
     else if (S.view==='lineup' && S.race) v = viewLineup();
     else if (S.view==='results' && S.results.length) v = viewResults();
     else if (S.view==='standings' && S.results.length) v = viewStandings();
+    else if (S.view==='history' && !S.f1err) v = viewHistory();
     else if (S.view==='enter' && isOwner() && !S.f1err) v = viewEnter();
     else v = viewLeague();
   } else {
