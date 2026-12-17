@@ -62,6 +62,17 @@ input:focus,select:focus{outline:none;border-color:var(--acc)}
 .gap{margin-bottom:8px}
 .mem.col{flex-direction:column;align-items:stretch}
 .sum{margin-top:6px;font-size:14px}
+.row2{display:flex;justify-content:space-between;gap:10px}
+.tot{font-size:20px}
+.podium{display:flex;justify-content:center;align-items:flex-end;gap:8px;margin-top:10px}
+.pod{flex:1;max-width:170px;text-align:center;background:#252c36;border-radius:12px 12px 0 0;padding:8px 4px}
+.pod.p1{padding-top:22px;border-top:4px solid #ffc800}
+.pod.p2{padding-top:12px;border-top:4px solid #c9ccd1}
+.pod.p3{padding-top:4px;border-top:4px solid #cd7f32}
+.pod .mini{width:80%;margin:4px auto}
+.medal{font-size:28px}
+.pn{font-weight:600;font-size:14px;word-break:break-word}
+.pp{font-size:16px;font-weight:600;margin-top:4px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -145,14 +156,17 @@ async function openLeague(id){
   ]);
   S.members = m.data || [];
   S.recovery = r.data ? r.data.recovery_code : null;
-  S.race = null; S.lineups = []; S.f1err = null;
+  S.race = null; S.lineups = []; S.allLineups = []; S.results = []; S.f1err = null; S.noResultsTable = false;
   try{
     await loadF1(); S.race = nextRace();
-    if (S.race){
-      const q = await sb.from('lineups').select('*').eq('league_id', id).eq('round', S.race.round);
-      if (q.error) throw q.error;
-      S.lineups = q.data || [];
-    }
+    const [q, rr] = await Promise.all([
+      sb.from('lineups').select('*').eq('league_id', id),
+      sb.from('league_results').select('*').eq('league_id', id)]);
+    if (q.error) throw q.error;
+    S.allLineups = q.data || [];
+    S.results = rr.error ? [] : (rr.data || []);
+    if (rr.error) S.noResultsTable = true;
+    if (S.race) S.lineups = S.allLineups.filter(x=>x.round===S.race.round);
   } catch(e){ S.f1err = (e && e.message) || 'errore'; }
 }
 
@@ -368,6 +382,176 @@ function lineupCard(){
     b,ok,err);
 }
 
+// (le funzioni del pezzo 5 sono qui sotto)
+// ---------- risultati, punti, classifiche ----------
+const SEASON = 2027;
+const PTS = [25,18,15,12,10,8,6,4,2,1];
+const MEDAL = ['🥇','🥈','🥉'];
+const resOf = round => S.results.find(r=>r.round===round);
+const raceOf = round => S.f1.races.find(r=>r.round===round);
+const isOwner = () => S.current.leagues.owner_id === S.uid;
+
+function scoreLineup(l, res){
+  const pts = id => { const i = res.top10.indexOf(id); return i < 0 ? 0 : PTS[i]; };
+  const drv = l.drivers.map(id=>({id, p:pts(id)}));
+  const drvTot = drv.reduce((a,x)=>a+x.p, 0);
+  const team = S.f1.drivers.filter(x=>x.team_id===l.team_id).reduce((a,x)=>a+pts(x.id), 0);
+  const checks = [['Pole',l.pole===res.pole],['1°',l.p1===res.top10[0]],['2°',l.p2===res.top10[1]],['3°',l.p3===res.top10[2]],['Ultimo',l.last===res.last]];
+  const pred = checks.filter(c=>c[1]).length * 3;
+  return {drv, drvTot, team, checks, pred, total: drvTot + team + pred};
+}
+function roundScores(round){
+  const res = resOf(round);
+  return S.members.map(m=>{
+    const l = S.allLineups.find(x=>x.user_id===m.user_id && x.round===round);
+    const sc = (l && res) ? scoreLineup(l, res) : null;
+    return {m, l, sc, total: sc ? sc.total : 0};
+  }).sort((a,b)=>b.total-a.total);
+}
+function ranked(list){ // dà lo stesso posto a chi ha gli stessi punti
+  let pos = 0, prev = null;
+  return list.map((x,i)=>{ if (x.total !== prev){ pos = i+1; prev = x.total; } return Object.assign({pos}, x); });
+}
+function totals(){
+  const rounds = S.results.map(r=>r.round);
+  return S.members.map(m=>{
+    let total = 0, wins = 0;
+    const per = rounds.map(rd=>{ const l = S.allLineups.find(x=>x.user_id===m.user_id && x.round===rd); const t = l ? scoreLineup(l, resOf(rd)).total : 0; total += t; return t; });
+    return {m, total, per};
+  }).sort((a,b)=>b.total-a.total);
+}
+function carMini(car){ const d = h('div',{class:'mini'}); d.innerHTML = carSvg(car,false); return d; }
+
+function podium(list){
+  const top = list.slice(0,3);
+  const order = [1,0,2].filter(i=>top[i]);   // 2° - 1° - 3°
+  return h('div',{class:'podium'}, order.map(i=>{
+    const x = top[i];
+    return h('div',{class:'pod p'+(i+1)},
+      h('div',{class:'medal'},MEDAL[i]), carMini(x.m.car),
+      h('div',{class:'pn'},x.m.team_name), h('small',{},x.m.display_name),
+      h('div',{class:'pp'},x.total+' punti'));
+  }));
+}
+
+function resultsEntry(){
+  const box = h('div',{class:'card'},h('h2',{},'Risultati e classifica'));
+  const done = S.results.map(r=>r.round).sort((a,b)=>a-b);
+  if (!done.length) box.append(h('p',{class:'msg'},'Dopo la prima gara qui trovi il podio e la classifica.'));
+  else {
+    box.append(h('button',{class:'btn go',onclick:()=>{S.resRound = done[done.length-1]; S.view='results'; render();}},'Podio e punti dell\'ultima gara'));
+    box.append(h('button',{class:'btn go',onclick:()=>{S.view='standings'; render();}},'Classifica generale'));
+  }
+  const started = S.f1.races.filter(r=>new Date(r.race_at).getTime() <= Date.now());
+  if (isOwner() && started.length){
+    const pending = started.filter(r=>!resOf(r.round));
+    const target = pending.length ? pending[0] : started[started.length-1];
+    box.append(h('button',{class:'btn',onclick:()=>{S.enterRound = target.round; S.view='enter'; render();}},
+      pending.length ? ('Inserisci i risultati: ' + target.name) : 'Correggi i risultati'));
+    if (pending.length) box.append(h('p',{class:'small'},'Lo vedi solo tu perché hai creato il campionato.'));
+  }
+  return box;
+}
+
+function backBtn(){ return h('button',{class:'btn sm',onclick:()=>{S.view='league';render();}},'< Indietro'); }
+
+function viewResults(){
+  const done = S.results.map(r=>r.round).sort((a,b)=>a-b);
+  if (!done.includes(S.resRound)) S.resRound = done[done.length-1];
+  const round = S.resRound, res = resOf(round), race = raceOf(round);
+  const sel = h('select',{}, done.map(rd=>h('option',{value:String(rd)},'Gara '+rd+' · '+raceOf(rd).name)));
+  sel.value = String(round); sel.onchange = ()=>{ S.resRound = +sel.value; render(); };
+  const list = ranked(roundScores(round));
+  const box = h('div',{}, backBtn(), h('div',{style:'height:12px'}),
+    h('div',{class:'card'},h('div',{class:'small'},'Risultati della gara'),sel,
+      h('h2',{style:'margin:10px 0 4px'},flag(race.country_code)+' '+race.name),
+      h('p',{class:'msg'},'Pole: '+dName(res.pole)+' · 1°: '+dName(res.top10[0])+' · 2°: '+dName(res.top10[1])+' · 3°: '+dName(res.top10[2])+' · Ultimo: '+dName(res.last))),
+    h('div',{class:'card'},h('h2',{},'Il podio di questa gara'), podium(list)));
+  const det = h('div',{class:'card'},h('h2',{},'Tutti i punti'));
+  list.forEach(x=>{
+    det.append(h('div',{class:'mem col'},
+      h('div',{class:'row2'},h('span',{class:x.m.user_id===S.uid?'me':''},x.pos+'° '+x.m.team_name),h('b',{},x.total+' punti')),
+      x.sc ? h('div',{class:'sum'},
+        h('div',{},'Piloti: ',h('b',{},String(x.sc.drvTot)),' → '+x.sc.drv.map(d=>dName(d.id)+' '+d.p).join(', ')),
+        h('div',{},'Scuderia ('+tName(x.l.team_id)+'): ',h('b',{},String(x.sc.team))),
+        h('div',{},'Pronostici: ',h('b',{},String(x.sc.pred)),' → '+x.sc.checks.map(c=>c[0]+(c[1]?' ✓':' ✗')).join(', ')))
+      : h('small',{},'Non ha schierato la formazione: 0 punti')));
+  });
+  box.append(det);
+  return box;
+}
+
+function viewStandings(){
+  const t = ranked(totals());
+  const box = h('div',{}, backBtn(), h('div',{style:'height:12px'}),
+    h('div',{class:'card'},h('h2',{},'Classifica generale'),
+      h('p',{class:'msg'},'Dopo '+S.results.length+(S.results.length===1?' gara':' gare')),
+      podium(t)),
+    h('div',{class:'card'},h('h2',{},'Tutti i giocatori'),
+      t.map(x=>h('div',{class:'mem'},
+        h('div',{},h('span',{class:x.m.user_id===S.uid?'me':''},(x.pos<=3?MEDAL[x.pos-1]+' ':'')+x.pos+'° '+x.m.team_name),h('br'),h('small',{},x.m.display_name)),
+        h('b',{class:'tot'},x.total+' pt')))));
+  return box;
+}
+
+async function fetchJolpica(round){
+  const base = 'https://api.jolpi.ca/ergast/f1/'+SEASON+'/'+round;
+  let rj, qj;
+  try{
+    const [r,q] = await Promise.all([fetch(base+'/results.json?limit=40'), fetch(base+'/qualifying.json?limit=40')]);
+    if (!r.ok || !q.ok) throw new Error('x');
+    rj = await r.json(); qj = await q.json();
+  } catch(e){ throw new Error('Il sito dei risultati non risponde. Inserisci a mano.'); }
+  const race = rj.MRData.RaceTable.Races[0], qual = qj.MRData.RaceTable.Races[0];
+  if (!race || !race.Results || !race.Results.length) throw new Error('I risultati di questa gara non sono ancora online. Riprova tra un po\' o inserisci a mano.');
+  const map = id => { const d = S.f1.drivers.find(x=>x.api_id===id); if (!d) throw new Error('Pilota non riconosciuto: '+id+'. Inserisci a mano.'); return d.id; };
+  const rows = race.Results.slice().sort((a,b)=>(+a.position)-(+b.position));
+  const started = rows.filter(x=>x.positionText!=='W' && x.status!=='Did not start');
+  const pole = (qual && qual.QualifyingResults && qual.QualifyingResults.length) ? map(qual.QualifyingResults[0].Driver.driverId) : '';
+  return {top10: rows.slice(0,10).map(x=>map(x.Driver.driverId)), last: map(started[started.length-1].Driver.driverId), pole};
+}
+
+function viewEnter(){
+  const F = S.f1;
+  const started = F.races.filter(r=>new Date(r.race_at).getTime() <= Date.now());
+  const round0 = started.some(r=>r.round===S.enterRound) ? S.enterRound : started[started.length-1].round;
+  const old = resOf(round0);
+  const d = old ? {pole:old.pole, top10:[...old.top10], last:old.last} : {pole:'', top10:Array(10).fill(''), last:''};
+  const all = [...F.drivers].sort((a,b)=>a.name.localeCompare(b.name,'it')).map(x=>({v:x.id,t:x.name}));
+  const rsel = h('select',{}, started.map(r=>h('option',{value:String(r.round)},'Gara '+r.round+' · '+r.name+(resOf(r.round)?' (già inseriti)':''))));
+  rsel.value = String(round0); rsel.onchange = ()=>{ S.enterRound = +rsel.value; render(); };
+  const poleSel = mkSel(all, d.pole, ()=>{ d.pole = poleSel.value; });
+  const lastSel = mkSel(all, d.last, ()=>{ d.last = lastSel.value; });
+  const tops = d.top10.map((v,i)=>{ const s = mkSel(all, v, ()=>{ d.top10[i] = s.value; dis(); }); return s; });
+  function dis(){ tops.forEach((s,i)=>[...s.options].forEach(o=>{ o.disabled = !!o.value && d.top10.some((x,j)=>j!==i && x===o.value); })); }
+  dis();
+  const err = h('div',{class:'err'}), ok = h('div',{class:'ok'});
+  const auto = h('button',{class:'btn',onclick:()=>act(auto,err,async()=>{
+    ok.textContent = '';
+    const r = await fetchJolpica(round0);
+    d.top10 = r.top10; d.last = r.last; if (r.pole) d.pole = r.pole;
+    tops.forEach((s,i)=>{ s.value = d.top10[i]; }); lastSel.value = d.last; poleSel.value = d.pole; dis();
+    ok.textContent = r.pole ? 'Fatto! Controlla che sia giusto e poi salva.' : 'Caricati i primi 10 e l\'ultimo. La pole non c\'è: sceglila tu. Poi salva.';
+  })},'Carica i risultati da internet');
+  const save = h('button',{class:'btn go',onclick:()=>act(save,err,async()=>{
+    ok.textContent = '';
+    if (!d.pole) throw new Error('Scegli chi ha fatto la pole');
+    if (d.top10.some(x=>!x)) throw new Error('Scegli tutti i primi 10');
+    if (!d.last) throw new Error('Scegli l\'ultimo');
+    const {error} = await sb.rpc('save_results',{p_league:S.current.league_id,p_round:round0,p_pole:d.pole,p_top10:d.top10,p_last:d.last});
+    if (error) throw error;
+    S.results = S.results.filter(x=>x.round!==round0).concat([{league_id:S.current.league_id,round:round0,pole:d.pole,top10:[...d.top10],last:d.last}]);
+    S.resRound = round0; S.view = 'results'; render();
+  })},'Salva i risultati');
+  return h('div',{}, backBtn(), h('div',{style:'height:12px'}),
+    h('div',{class:'card'},h('h2',{},'Inserisci i risultati'),rsel,
+      h('p',{class:'msg'},'Prima prova il tasto qui sotto. Se non funziona, scegli i piloti a mano.'),auto,ok,err),
+    h('div',{class:'card'},h('h2',{},'Risultato della gara'),
+      h('label',{},'Pole position'),poleSel,
+      tops.map((s,i)=>[h('label',{},(i+1)+'° classificato'+(PTS[i]?' ('+PTS[i]+' punti)':'')),s]),
+      h('label',{},'Ultimo classificato'),lastSel,save));
+}
+
 // ---------- la macchina 2D ----------
 // Gli sponsor sono questi: cambia i nomi qui sotto (x, y, size = posizione e grandezza; on = su che colore sta il testo).
 const SPONSORS = [
@@ -472,6 +656,7 @@ function viewLeague(){
   if (S.f1err) box.append(h('div',{class:'card'},h('h2',{},'Gara non disponibile'),h('p',{class:'msg'},'Mancano i dati delle gare (hai eseguito setup2.sql?).'),h('p',{class:'small'},S.f1err)));
   else if (!S.race) box.append(h('div',{class:'card'},h('h2',{},'Stagione finita'),h('p',{class:'msg'},'Non ci sono altre gare in calendario.')));
   else { box.append(raceCard()); box.append(lineupEntry()); }
+  if (!S.f1err) box.append(S.noResultsTable ? h('div',{class:'card soon'},h('h2',{},'Risultati'),h('p',{class:'msg'},'Manca setup4.sql nel database.')) : resultsEntry());
   const inp = h('input',{value:link,readOnly:true,onclick:e=>e.target.select()});
   const cp = h('button',{class:'btn sm',onclick:async()=>{ try{ await navigator.clipboard.writeText(link); cp.textContent='Copiato!'; }catch(e){ inp.select(); cp.textContent='Seleziona e copia'; } }},'Copia');
   box.append(h('div',{class:'card'},h('h2',{},'Invita i tuoi amici'),
@@ -486,8 +671,6 @@ function viewLeague(){
       h('p',{class:'msg'},'Salvalo (anche con uno screenshot). Se cambi telefono ti serve per ritrovare la tua squadra. Non darlo a nessuno.'),
       h('div',{class:'rec'},S.recovery)));
   }
-  box.append(h('div',{class:'card soon'},h('h2',{},'Prossimamente'),
-    h('p',{class:'msg'},'I punti automatici dopo ogni gara e la classifica.')));
   box.append(h('div',{class:'row'},h('button',{class:'btn sm',onclick:()=>{S.view='forms';render();}},'Crea o entra in un altro campionato')));
   return box;
 }
@@ -499,6 +682,9 @@ function render(){
   } else if (S.current && S.view!=='forms'){
     if (!S.current.car_locked) v = viewCar();
     else if (S.view==='lineup' && S.race) v = viewLineup();
+    else if (S.view==='results' && S.results.length) v = viewResults();
+    else if (S.view==='standings' && S.results.length) v = viewStandings();
+    else if (S.view==='enter' && isOwner() && !S.f1err) v = viewEnter();
     else v = viewLeague();
   } else {
     v = h('div',{},
