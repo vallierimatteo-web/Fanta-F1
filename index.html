@@ -386,13 +386,14 @@ function lineupCard(){
 // ---------- risultati, punti, classifiche ----------
 const SEASON = 2027;
 const PTS = [25,18,15,12,10,8,6,4,2,1];
+const SPR = [8,7,6,5,4,3,2,1];
 const MEDAL = ['🥇','🥈','🥉'];
 const resOf = round => S.results.find(r=>r.round===round);
 const raceOf = round => S.f1.races.find(r=>r.round===round);
 const isOwner = () => S.current.leagues.owner_id === S.uid;
 
 function scoreLineup(l, res){
-  const pts = id => { const i = res.top10.indexOf(id); return i < 0 ? 0 : PTS[i]; };
+  const pts = id => { const i = res.top10.indexOf(id), j = (res.sprint_top8||[]).indexOf(id); return (i < 0 ? 0 : PTS[i]) + (j < 0 ? 0 : SPR[j]); };
   const drv = l.drivers.map(id=>({id, p:pts(id)}));
   const drvTot = drv.reduce((a,x)=>a+x.p, 0);
   const team = S.f1.drivers.filter(x=>x.team_id===l.team_id).reduce((a,x)=>a+pts(x.id), 0);
@@ -465,9 +466,10 @@ function viewResults(){
   const box = h('div',{}, backBtn(), h('div',{style:'height:12px'}),
     h('div',{class:'card'},h('div',{class:'small'},'Risultati della gara'),sel,
       h('h2',{style:'margin:10px 0 4px'},flag(race.country_code)+' '+race.name),
-      h('p',{class:'msg'},'Pole: '+dName(res.pole)+' · 1°: '+dName(res.top10[0])+' · 2°: '+dName(res.top10[1])+' · 3°: '+dName(res.top10[2])+' · Ultimo: '+dName(res.last))),
+      h('p',{class:'msg'},'Pole: '+dName(res.pole)+' · 1°: '+dName(res.top10[0])+' · 2°: '+dName(res.top10[1])+' · 3°: '+dName(res.top10[2])+' · Ultimo: '+dName(res.last)),
+      (race.is_sprint && res.sprint_top8) ? h('p',{class:'msg'},'Sprint: 1° '+dName(res.sprint_top8[0])+' · 2° '+dName(res.sprint_top8[1])+' · 3° '+dName(res.sprint_top8[2])+' (punti 8-7-6-5-4-3-2-1 ai primi otto)') : null),
     h('div',{class:'card'},h('h2',{},'Il podio di questa gara'), podium(list)));
-  const det = h('div',{class:'card'},h('h2',{},'Tutti i punti'));
+  const det = h('div',{class:'card'},h('h2',{},'Tutti i punti'),race.is_sprint ? h('p',{class:'small'},'In questa gara i punti dei piloti e della scuderia comprendono anche la Sprint.') : null);
   list.forEach(x=>{
     det.append(h('div',{class:'mem col'},
       h('div',{class:'row2'},h('span',{class:x.m.user_id===S.uid?'me':''},x.pos+'° '+x.m.team_name),h('b',{},x.total+' punti')),
@@ -494,13 +496,13 @@ function viewStandings(){
   return box;
 }
 
-async function fetchJolpica(round){
+async function fetchJolpica(round, isSprint){
   const base = 'https://api.jolpi.ca/ergast/f1/'+SEASON+'/'+round;
-  let rj, qj;
+  let rj, qj, sj;
   try{
-    const [r,q] = await Promise.all([fetch(base+'/results.json?limit=40'), fetch(base+'/qualifying.json?limit=40')]);
-    if (!r.ok || !q.ok) throw new Error('x');
-    rj = await r.json(); qj = await q.json();
+    const [r,q,sp] = await Promise.all([fetch(base+'/results.json?limit=40'), fetch(base+'/qualifying.json?limit=40'), isSprint ? fetch(base+'/sprint.json?limit=40') : Promise.resolve(null)]);
+    if (!r.ok || !q.ok || (sp && !sp.ok)) throw new Error('x');
+    rj = await r.json(); qj = await q.json(); sj = sp ? await sp.json() : null;
   } catch(e){ throw new Error('Il sito dei risultati non risponde. Inserisci a mano.'); }
   const race = rj.MRData.RaceTable.Races[0], qual = qj.MRData.RaceTable.Races[0];
   if (!race || !race.Results || !race.Results.length) throw new Error('I risultati di questa gara non sono ancora online. Riprova tra un po\' o inserisci a mano.');
@@ -508,7 +510,13 @@ async function fetchJolpica(round){
   const rows = race.Results.slice().sort((a,b)=>(+a.position)-(+b.position));
   const started = rows.filter(x=>x.positionText!=='W' && x.status!=='Did not start');
   const pole = (qual && qual.QualifyingResults && qual.QualifyingResults.length) ? map(qual.QualifyingResults[0].Driver.driverId) : '';
-  return {top10: rows.slice(0,10).map(x=>map(x.Driver.driverId)), last: map(started[started.length-1].Driver.driverId), pole};
+  let sprint = null;
+  if (isSprint){
+    const sr = sj && sj.MRData.RaceTable.Races[0] && sj.MRData.RaceTable.Races[0].SprintResults;
+    if (!sr || sr.length < 8) throw new Error('I risultati della Sprint non sono ancora online. Riprova tra un po\' o inserisci a mano.');
+    sprint = sr.slice().sort((a,b)=>(+a.position)-(+b.position)).slice(0,8).map(x=>map(x.Driver.driverId));
+  }
+  return {top10: rows.slice(0,10).map(x=>map(x.Driver.driverId)), last: map(started[started.length-1].Driver.driverId), pole, sprint};
 }
 
 function viewEnter(){
@@ -516,20 +524,24 @@ function viewEnter(){
   const started = F.races.filter(r=>new Date(r.race_at).getTime() <= Date.now());
   const round0 = started.some(r=>r.round===S.enterRound) ? S.enterRound : started[started.length-1].round;
   const old = resOf(round0);
-  const d = old ? {pole:old.pole, top10:[...old.top10], last:old.last} : {pole:'', top10:Array(10).fill(''), last:''};
+  const isSpr = !!raceOf(round0).is_sprint;
+  const d = old ? {pole:old.pole, top10:[...old.top10], last:old.last, sprint:(old.sprint_top8 ? [...old.sprint_top8] : Array(8).fill(''))} : {pole:'', top10:Array(10).fill(''), last:'', sprint:Array(8).fill('')};
   const all = [...F.drivers].sort((a,b)=>a.name.localeCompare(b.name,'it')).map(x=>({v:x.id,t:x.name}));
   const rsel = h('select',{}, started.map(r=>h('option',{value:String(r.round)},'Gara '+r.round+' · '+r.name+(resOf(r.round)?' (già inseriti)':''))));
   rsel.value = String(round0); rsel.onchange = ()=>{ S.enterRound = +rsel.value; render(); };
   const poleSel = mkSel(all, d.pole, ()=>{ d.pole = poleSel.value; });
   const lastSel = mkSel(all, d.last, ()=>{ d.last = lastSel.value; });
   const tops = d.top10.map((v,i)=>{ const s = mkSel(all, v, ()=>{ d.top10[i] = s.value; dis(); }); return s; });
-  function dis(){ tops.forEach((s,i)=>[...s.options].forEach(o=>{ o.disabled = !!o.value && d.top10.some((x,j)=>j!==i && x===o.value); })); }
+  const sprs = d.sprint.map((v,i)=>{ const s = mkSel(all, v, ()=>{ d.sprint[i] = s.value; dis(); }); return s; });
+  function dis(){ tops.forEach((s,i)=>[...s.options].forEach(o=>{ o.disabled = !!o.value && d.top10.some((x,j)=>j!==i && x===o.value); }));
+    sprs.forEach((s,i)=>[...s.options].forEach(o=>{ o.disabled = !!o.value && d.sprint.some((x,j)=>j!==i && x===o.value); })); }
   dis();
   const err = h('div',{class:'err'}), ok = h('div',{class:'ok'});
   const auto = h('button',{class:'btn',onclick:()=>act(auto,err,async()=>{
     ok.textContent = '';
-    const r = await fetchJolpica(round0);
+    const r = await fetchJolpica(round0, isSpr);
     d.top10 = r.top10; d.last = r.last; if (r.pole) d.pole = r.pole;
+    if (r.sprint){ d.sprint = r.sprint; sprs.forEach((s,i)=>{ s.value = d.sprint[i]; }); }
     tops.forEach((s,i)=>{ s.value = d.top10[i]; }); lastSel.value = d.last; poleSel.value = d.pole; dis();
     ok.textContent = r.pole ? 'Fatto! Controlla che sia giusto e poi salva.' : 'Caricati i primi 10 e l\'ultimo. La pole non c\'è: sceglila tu. Poi salva.';
   })},'Carica i risultati da internet');
@@ -538,9 +550,10 @@ function viewEnter(){
     if (!d.pole) throw new Error('Scegli chi ha fatto la pole');
     if (d.top10.some(x=>!x)) throw new Error('Scegli tutti i primi 10');
     if (!d.last) throw new Error('Scegli l\'ultimo');
-    const {error} = await sb.rpc('save_results',{p_league:S.current.league_id,p_round:round0,p_pole:d.pole,p_top10:d.top10,p_last:d.last});
+    if (isSpr && d.sprint.some(x=>!x)) throw new Error('Scegli tutti i primi 8 della Sprint');
+    const {error} = await sb.rpc('save_results',{p_league:S.current.league_id,p_round:round0,p_pole:d.pole,p_top10:d.top10,p_last:d.last,p_sprint:isSpr ? d.sprint : null});
     if (error) throw error;
-    S.results = S.results.filter(x=>x.round!==round0).concat([{league_id:S.current.league_id,round:round0,pole:d.pole,top10:[...d.top10],last:d.last}]);
+    S.results = S.results.filter(x=>x.round!==round0).concat([{league_id:S.current.league_id,round:round0,pole:d.pole,top10:[...d.top10],last:d.last,sprint_top8:isSpr ? [...d.sprint] : null}]);
     S.resRound = round0; S.view = 'results'; render();
   })},'Salva i risultati');
   return h('div',{}, backBtn(), h('div',{style:'height:12px'}),
@@ -549,7 +562,10 @@ function viewEnter(){
     h('div',{class:'card'},h('h2',{},'Risultato della gara'),
       h('label',{},'Pole position'),poleSel,
       tops.map((s,i)=>[h('label',{},(i+1)+'° classificato'+(PTS[i]?' ('+PTS[i]+' punti)':'')),s]),
-      h('label',{},'Ultimo classificato'),lastSel,save));
+      h('label',{},'Ultimo classificato'),lastSel),
+    isSpr ? h('div',{class:'card'},h('h2',{},'Sprint: primi 8'),h('p',{class:'msg'},'Punti: 8, 7, 6, 5, 4, 3, 2, 1.'),
+      sprs.map((s,i)=>[h('label',{},(i+1)+'° nella Sprint ('+SPR[i]+' punti)'),s])) : null,
+    h('div',{class:'card'},save));
 }
 
 // ---------- la macchina 2D ----------
