@@ -17,6 +17,7 @@ h2{font-size:18px;margin:0 0 10px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
 label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 input,select{width:100%;font:inherit;font-size:16px;background:#252c36;color:var(--txt);border:2px solid var(--line);border-radius:10px;padding:10px 12px}
+option:disabled{color:#6b7380}
 input:focus,select:focus{outline:none;border-color:var(--acc)}
 .btn{font:inherit;font-size:16px;background:#252c36;color:var(--txt);border:2px solid transparent;border-radius:10px;padding:11px 16px;cursor:pointer;margin-top:12px}
 .btn.go{background:var(--acc);color:#fff;font-weight:600;width:100%}
@@ -128,7 +129,7 @@ async function start(){
 
 async function loadMine(){
   const {data, error} = await sb.from('members')
-    .select('league_id,display_name,team_name,car,leagues(id,name,code,owner_id)')
+    .select('league_id,display_name,team_name,car,car_locked,leagues(id,name,code,owner_id)')
     .eq('user_id', S.uid);
   if (error) throw error;
   S.mine = data || [];
@@ -182,32 +183,32 @@ function formCreate(){
   const n = h('input',{maxlength:'40',placeholder:'es. Amici del GP'});
   const d = h('input',{maxlength:'24',placeholder:'es. Luca'});
   const t = h('input',{maxlength:'30',placeholder:'es. Scuderia Fulmine'});
-  const g = mkGender();
+  const g = mkGender(); const car = carColors(null);
   const err = h('div',{class:'err'});
   const b = h('button',{class:'btn go',onclick:()=>act(b,err,async()=>{
     need(g.value,'il sesso (è uno scherzo, ma devi sceglierlo!)');
-    const {data,error} = await sb.rpc('create_league',{p_name:need(n.value,'il nome del campionato'),p_display:need(d.value,'il tuo nome'),p_team:need(t.value,'il nome della tua squadra')});
+    const {data,error} = await sb.rpc('create_league',{p_name:need(n.value,'il nome del campionato'),p_display:need(d.value,'il tuo nome'),p_team:need(t.value,'il nome della tua squadra'),p_car:car});
     if (error) throw error; await afterJoin(data);
   })},'Crea il campionato');
   return h('div',{class:'card'},h('h2',{},'Crea un campionato'),
-    h('label',{},'Nome del campionato'),n,h('label',{},'Il tuo nome'),d,genderBlock(g),h('label',{},'Nome della tua squadra'),t,b,err);
+    h('label',{},'Nome del campionato'),n,h('label',{},'Il tuo nome'),d,genderBlock(g),h('label',{},'Nome della tua squadra'),t,carChoice(car),b,err);
 }
 function formJoin(code, leagueName){
   const c = code ? null : h('input',{maxlength:'12',placeholder:'es. 3F9A1C'});
   const d = h('input',{maxlength:'24',placeholder:'es. Marco'});
   const t = h('input',{maxlength:'30',placeholder:'es. Team Tornado'});
-  const g = mkGender();
+  const g = mkGender(); const car = carColors(null);
   const err = h('div',{class:'err'});
   const b = h('button',{class:'btn go',onclick:()=>act(b,err,async()=>{
     const cd = code || need(c.value,'il codice del campionato');
     need(g.value,'il sesso (è uno scherzo, ma devi sceglierlo!)');
-    const {data,error} = await sb.rpc('join_league',{p_code:cd,p_display:need(d.value,'il tuo nome'),p_team:need(t.value,'il nome della tua squadra')});
+    const {data,error} = await sb.rpc('join_league',{p_code:cd,p_display:need(d.value,'il tuo nome'),p_team:need(t.value,'il nome della tua squadra'),p_car:car});
     if (error) throw error; await afterJoin(data);
   })},'Entra');
   return h('div',{class:'card'},
     h('h2',{},leagueName ? ('Ti hanno invitato in: ' + leagueName) : 'Entra con un codice'),
     c ? [h('label',{},'Codice del campionato'),c] : null,
-    h('label',{},'Il tuo nome'),d,genderBlock(g),h('label',{},'Nome della tua squadra'),t,b,err);
+    h('label',{},'Il tuo nome'),d,genderBlock(g),h('label',{},'Nome della tua squadra'),t,carChoice(car),b,err);
 }
 function formRecover(){
   const r = h('input',{maxlength:'14',placeholder:'es. 1A2B3-4C5D6'});
@@ -263,6 +264,7 @@ function raceCard(){
   const lockTxt = lockMs > 0 ? ('La formazione si chiude tra ' + leftText(lockMs)) : 'Formazioni chiuse';
   return h('div',{class:'card race'},
     h('div',{class:'small'},'Prossima gara · Gara n. ' + r.round),
+    myCarBox(),
     fig,
     h('h2',{},r.name),
     h('p',{class:'msg'},h('span',{class:'flag'},flag(r.country_code)),' ',r.circuit_name,' · ',r.locality,', ',r.country),
@@ -317,8 +319,29 @@ function lineupCard(){
     left.className = 'big' + (lf < 0 ? ' neg' : '');
     fill.style.width = Math.min(100, sp/MAXC*100) + '%';
     fill.className = 'fill' + (lf < 0 ? ' neg' : '');
-    hint.textContent = 'Spesi ' + sp + ' su ' + MAXC;
-    drvSels.forEach((s,i)=>[...s.options].forEach(o=>{ o.disabled = !!o.value && d.drivers.some((x,j)=>j!==i && x===o.value); }));
+    hint.textContent = 'Spesi ' + sp + ' su ' + MAXC + '. Quello che vedi in grigio non te lo puoi permettere.';
+    const cheapest = (pool, n) => pool.map(x=>x.price).sort((a,b)=>a-b).slice(0,n).reduce((a,b)=>a+b,0);
+    const minTeam = Math.min(...F.teams.map(t=>t.price));
+    const tPrice = d.team ? tById(d.team).price : 0;
+    drvSels.forEach((s,i)=>{
+      const cur = d.drivers[i] ? dById(d.drivers[i]).price : 0;
+      const emptyOthers = d.drivers.filter((x,j)=>j!==i && !x).length;
+      const others = sp - cur;
+      const pool = F.drivers.filter(x=>!d.drivers.some((y,j)=>j!==i && y===x.id));
+      [...s.options].forEach(o=>{
+        if (!o.value) return;
+        const dup = d.drivers.some((x,j)=>j!==i && x===o.value);
+        const price = dById(o.value).price;
+        const reserve = cheapest(pool.filter(x=>x.id!==o.value), emptyOthers) + (d.team ? 0 : minTeam);
+        o.disabled = dup || (o.value !== d.drivers[i] && others + price + reserve > MAXC);
+      });
+    });
+    const emptyAll = d.drivers.filter(x=>!x).length;
+    const poolT = F.drivers.filter(x=>!d.drivers.includes(x.id));
+    [...teamSel.options].forEach(o=>{
+      if (!o.value) return;
+      o.disabled = o.value !== d.team && (sp - tPrice + tById(o.value).price + cheapest(poolT, emptyAll) > MAXC);
+    });
   }
   const err = h('div',{class:'err'}), ok = h('div',{class:'ok'});
   const b = h('button',{class:'btn go',onclick:()=>act(b,err,async()=>{
@@ -382,8 +405,7 @@ function carSvg(car, withSponsors){
   + wheel(244.5,447.5,83,238.5,449,48,15) + wheel(1008.5,448.5,80,1011.5,449,48,13)
   + sp + '</svg>';
 }
-function carEditor(){
-  const L = S.current.leagues, draft = carColors(S.current.car);
+function carPicker(draft){
   const prev = h('div',{class:'car'});
   const paint = () => { prev.innerHTML = carSvg(draft, true); };
   const rows = PARTS.map(([k,label])=>{
@@ -395,16 +417,45 @@ function carEditor(){
     return h('div',{},h('label',{},label),sw);
   });
   paint();
-  const err = h('div',{class:'err'}), ok = h('div',{class:'ok'});
+  return h('div',{},prev,h('div',{style:'height:10px'}),rows);
+}
+function carChoice(draft){
+  return h('div',{class:'carbox'},h('h2',{style:'margin-top:18px'},'La tua macchina'),
+    h('p',{class:'warn'},'Attenzione: si sceglie una volta sola e vale per tutta la stagione. Dopo non si può più cambiare.'),
+    carPicker(draft));
+}
+function myCarBox(){
+  const d = h('div',{class:'car'}); d.innerHTML = carSvg(S.current.car, true);
+  return h('div',{},d,h('p',{class:'small'},S.current.team_name));
+}
+function viewCar(){
+  const draft = carColors(S.current.car), err = h('div',{class:'err'});
   const b = h('button',{class:'btn go',onclick:()=>act(b,err,async()=>{
-    ok.textContent = '';
-    const {error} = await sb.from('members').update({car:draft}).eq('league_id',L.id).eq('user_id',S.uid);
+    const {error} = await sb.rpc('set_car',{p_league:S.current.league_id,p_car:draft});
     if (error) throw error;
-    S.current.car = Object.assign({}, draft);
+    S.current.car = Object.assign({}, draft); S.current.car_locked = true;
     const mm = S.members.find(m=>m.user_id===S.uid); if (mm) mm.car = Object.assign({}, draft);
-    ok.textContent = 'Macchina salvata!';
-  })},'Salva la macchina');
-  return h('div',{class:'card'},h('h2',{},'La tua macchina'),prev,h('div',{style:'height:10px'}),rows,b,ok,err);
+    S.view = 'league'; render();
+  })},'Conferma la macchina');
+  return h('div',{},h('div',{class:'card'},h('h2',{},'Scegli la tua macchina'),
+    h('p',{class:'msg'},'Squadra: ',h('b',{class:'me'},S.current.team_name)),
+    h('p',{class:'warn'},'Si sceglie una volta sola e vale per tutta la stagione. Dopo non si può più cambiare.'),
+    carPicker(draft),b,err));
+}
+
+function lineupEntry(){
+  const r = S.race, locked = Date.now() >= new Date(r.lock_at).getTime();
+  const mine = S.lineups.find(l=>l.user_id===S.uid);
+  const go = h('button',{class:'btn go',onclick:()=>{S.view='lineup';render();}}, locked ? 'Vedi le formazioni' : (mine ? 'Modifica la formazione' : 'Schiera la formazione'));
+  return h('div',{class:'card'},h('h2',{},'La tua formazione'),
+    mine ? summary(mine) : h('p',{class:'msg'}, locked ? 'Non hai schierato la formazione per questa gara.' : 'Non hai ancora schierato nessuno.'), go);
+}
+function viewLineup(){
+  const r = S.race;
+  return h('div',{},h('button',{class:'btn sm',onclick:()=>{S.view='league';render();}},'< Indietro'),
+    h('div',{style:'height:12px'}),
+    h('div',{class:'card'},h('div',{class:'small'},'Gara n. '+r.round),h('h2',{style:'margin:0'},flag(r.country_code)+' '+r.name)),
+    lineupCard());
 }
 
 function viewLeague(){
@@ -413,14 +464,14 @@ function viewLeague(){
   const msg = 'Entra nel mio campionato di Fanta F1 "' + L.name + '": ' + link;
   const box = h('div');
   if (S.mine.length > 1){
-    box.append(h('div',{class:'tabs'}, S.mine.map(m=>h('button',{class:'tab'+(m.league_id===me.league_id?' on':''),onclick:async()=>{await openLeague(m.league_id);render();}},m.leagues.name))));
+    box.append(h('div',{class:'tabs'}, S.mine.map(m=>h('button',{class:'tab'+(m.league_id===me.league_id?' on':''),onclick:async()=>{S.view='league';await openLeague(m.league_id);render();}},m.leagues.name))));
   }
   box.append(h('div',{class:'card'},h('h2',{},L.name),
-    h('p',{class:'msg'},'La tua squadra: ',h('b',{class:'me'},me.team_name),' (',me.display_name,')')));
+    h('p',{class:'msg'},'La tua squadra: ',h('b',{class:'me'},me.team_name),' (',me.display_name,')'),
+    (S.f1err || !S.race) ? myCarBox() : null));
   if (S.f1err) box.append(h('div',{class:'card'},h('h2',{},'Gara non disponibile'),h('p',{class:'msg'},'Mancano i dati delle gare (hai eseguito setup2.sql?).'),h('p',{class:'small'},S.f1err)));
   else if (!S.race) box.append(h('div',{class:'card'},h('h2',{},'Stagione finita'),h('p',{class:'msg'},'Non ci sono altre gare in calendario.')));
-  else { box.append(raceCard()); box.append(lineupCard()); }
-  box.append(carEditor());
+  else { box.append(raceCard()); box.append(lineupEntry()); }
   const inp = h('input',{value:link,readOnly:true,onclick:e=>e.target.select()});
   const cp = h('button',{class:'btn sm',onclick:async()=>{ try{ await navigator.clipboard.writeText(link); cp.textContent='Copiato!'; }catch(e){ inp.select(); cp.textContent='Seleziona e copia'; } }},'Copia');
   box.append(h('div',{class:'card'},h('h2',{},'Invita i tuoi amici'),
@@ -445,14 +496,17 @@ function render(){
   let v;
   if (S.pendingCode && S.pendingName){
     v = h('div',{},formJoin(S.pendingCode,S.pendingName),formRecover());
-  } else if (S.current && S.view==='league'){
-    v = viewLeague();
+  } else if (S.current && S.view!=='forms'){
+    if (!S.current.car_locked) v = viewCar();
+    else if (S.view==='lineup' && S.race) v = viewLineup();
+    else v = viewLeague();
   } else {
     v = h('div',{},
       S.mine.length ? h('button',{class:'btn sm',onclick:()=>{S.view='league';render();}},'< Indietro') : null,
       formCreate(),formJoin(null,null),formRecover());
   }
   $app.replaceChildren(v);
+  window.scrollTo(0,0);
 }
 
 start();
