@@ -46,6 +46,21 @@ input:focus,select:focus{outline:none;border-color:var(--acc)}
 .mini{width:96px;flex:none;background:linear-gradient(#e6e9ee,#c3c9d2);border-radius:8px;padding:4px}
 .mini svg{width:100%;display:block}
 .ok{color:var(--ok);font-size:14px;margin-top:10px}
+.warn{color:#ffb454;font-size:14px;margin-top:10px}
+.small{font-size:13px;color:var(--mut)}
+.race{text-align:center}
+.circ{background:#10141a;border-radius:12px;padding:8px;margin:8px 0}
+.circ svg{width:100%;max-width:340px;display:block;margin:0 auto}
+.flag{font-size:22px}
+.big{font-size:18px;font-weight:600;margin:8px 0}
+.big.neg{color:#ff7a85}
+.bar{height:14px;background:#252c36;border-radius:8px;overflow:hidden;margin:6px 0}
+.fill{height:100%;background:var(--ok);width:0}
+.fill.neg{background:#ff7a85}
+.credits{position:sticky;top:0;background:var(--card);padding:6px 0;z-index:2}
+.gap{margin-bottom:8px}
+.mem.col{flex-direction:column;align-items:stretch}
+.sum{margin-top:6px;font-size:14px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -129,6 +144,15 @@ async function openLeague(id){
   ]);
   S.members = m.data || [];
   S.recovery = r.data ? r.data.recovery_code : null;
+  S.race = null; S.lineups = []; S.f1err = null;
+  try{
+    await loadF1(); S.race = nextRace();
+    if (S.race){
+      const q = await sb.from('lineups').select('*').eq('league_id', id).eq('round', S.race.round);
+      if (q.error) throw q.error;
+      S.lineups = q.data || [];
+    }
+  } catch(e){ S.f1err = (e && e.message) || 'errore'; }
 }
 
 // ---------- azioni ----------
@@ -148,11 +172,11 @@ async function afterJoin(res){
 
 // ---------- schermate ----------
 // Campo scherzo: serve solo a farsi due risate. Non viene inviato e non viene salvato da nessuna parte.
-const GENDERS = ['Gay','Lesbica','Bisessuale','Pansessuale','Asessuale','Transgender','Non binario','Genderfluid','Queer','Intersessuale','Demisessuale','Aromantico'];
+const GENDERS = ['Gay','Lesbica','Bisessuale','Pansessuale','Asessuale','Transgender','Non binario','Genderfluid','Queer','Intersessuale','Demisessuale','Aromantico','Altro (+)'];
 function mkGender(){
   return h('select',{'aria-label':'Sesso'}, h('option',{value:'',disabled:true,selected:true},'Scegli...'), GENDERS.map(x=>h('option',{value:x},x)));
 }
-const genderBlock = g => [h('label',{},'Sesso'), g];
+const genderBlock = g => [h('label',{},'Sesso (campo inutile, non viene salvato)'), g];
 
 function formCreate(){
   const n = h('input',{maxlength:'40',placeholder:'es. Amici del GP'});
@@ -194,6 +218,131 @@ function formRecover(){
   })},'Recupera');
   return h('div',{class:'card'},h('h2',{},'Ho già una squadra'),
     h('p',{class:'msg'},'Hai cambiato telefono? Scrivi qui il tuo codice di recupero.'),r,b,err);
+}
+
+// Tracciati dei circuiti: dati MIT di github.com/bacinger/f1-circuits, semplificati.
+const CIRCUITS = {"bh-2002":{"d":"M69.7 57.5 L71.5 12.1 L73.0 12.2 L78.2 16.7 L85.6 14.6 L88.5 14.5 L130.0 22.5 L132.2 23.7 L131.8 26.8 L123.4 33.6 L118.4 38.7 L115.2 45.1 L113.3 46.2 L107.2 45.6 L103.7 46.4 L93.2 59.3 L91.0 60.3 L90.2 59.7 L90.0 56.5 L93.7 33.3 L92.4 29.6 L88.7 26.3 L87.6 26.2 L87.2 26.8 L85.9 37.0 L84.8 56.1 L83.9 80.6 L84.8 83.7 L87.7 84.7 L89.4 84.5 L91.5 84.1 L95.5 81.8 L98.4 78.1 L101.6 70.6 L104.1 68.1 L108.1 66.5 L112.6 66.9 L121.5 71.3 L124.0 73.4 L125.2 75.6 L124.7 77.7 L122.0 80.0 L72.9 107.5 L70.6 108.0 L67.8 102.8 L67.6 101.0 L68.3 78.4 L69.7 57.5 Z","s":"69.7 57.5"},"sa-2021":{"d":"M104.9 85.9 L100.0 71.6 L98.1 71.6 L97.5 70.8 L98.6 66.0 L97.1 56.2 L94.8 54.6 L93.9 52.8 L95.4 46.8 L95.0 45.0 L92.5 42.1 L92.7 38.0 L96.2 35.2 L97.6 29.8 L98.0 26.9 L97.4 13.6 L95.6 12.0 L93.8 12.7 L93.3 13.5 L93.4 16.5 L95.1 19.4 L96.0 22.9 L95.8 25.0 L93.9 29.4 L93.7 32.1 L90.1 35.1 L89.7 38.8 L92.6 47.6 L92.8 54.0 L96.8 62.8 L97.0 66.9 L96.2 71.4 L98.9 74.8 L99.5 77.6 L96.2 85.2 L95.8 90.4 L97.4 96.2 L100.6 101.7 L103.4 104.5 L108.0 107.6 L109.4 107.8 L110.2 106.4 L107.9 95.3 L104.9 85.9 Z","s":"104.9 85.9"},"au-1953":{"d":"M91.8 82.9 L79.4 70.3 L80.4 65.9 L79.9 62.7 L70.2 52.5 L66.1 47.2 L61.9 40.2 L60.9 37.3 L61.7 36.6 L68.2 34.9 L68.1 23.5 L69.0 22.4 L76.3 17.2 L88.6 12.0 L91.5 14.4 L97.5 15.4 L100.3 16.6 L103.6 19.8 L105.4 24.2 L106.9 32.4 L106.4 35.5 L104.5 38.3 L102.8 41.8 L101.2 51.8 L101.9 58.0 L103.7 62.3 L107.1 66.8 L112.8 71.8 L115.2 72.8 L120.5 72.8 L122.1 73.4 L131.1 80.9 L134.5 86.2 L139.2 103.3 L126.9 108.0 L124.0 106.6 L118.3 96.9 L117.3 96.9 L113.1 101.3 L110.1 101.3 L91.8 82.9 Z","s":"91.8 82.9"},"jp-1962":{"d":"M162.3 63.2 L187.0 93.5 L188.0 98.3 L185.6 105.2 L182.2 107.0 L179.2 106.4 L177.8 105.3 L168.8 91.6 L167.4 90.4 L160.5 89.6 L157.1 88.1 L155.6 85.6 L153.9 79.0 L152.0 75.8 L148.9 74.0 L140.6 73.2 L137.7 71.4 L135.9 68.2 L135.7 65.2 L138.5 56.7 L138.3 54.0 L136.9 51.2 L130.8 47.7 L124.9 46.0 L118.8 46.5 L113.2 49.2 L110.6 51.2 L100.0 63.9 L86.6 65.3 L85.0 64.7 L82.7 55.4 L79.6 37.3 L80.0 34.5 L83.2 27.1 L83.2 25.8 L81.5 24.6 L80.0 25.2 L76.5 31.0 L71.4 38.4 L66.6 41.8 L57.7 43.1 L48.8 41.3 L40.8 37.6 L34.9 32.1 L32.3 28.0 L27.7 16.4 L25.7 14.0 L22.5 13.0 L16.6 13.8 L13.3 15.7 L12.0 18.6 L12.5 21.7 L14.1 24.2 L21.2 30.3 L27.9 35.1 L31.6 37.4 L43.1 42.7 L85.0 57.6 L88.3 58.0 L94.8 56.0 L100.0 53.2 L113.2 41.2 L118.1 37.7 L122.4 40.2 L129.2 36.1 L133.6 36.0 L140.1 38.3 L144.7 41.9 L162.3 63.2 Z","s":"162.3 63.2"},"cn-2004":{"d":"M74.3 98.0 L66.1 100.0 L62.7 100.2 L58.6 98.3 L56.7 96.2 L55.6 93.7 L55.6 90.8 L56.2 88.5 L57.7 86.7 L59.7 85.8 L61.6 85.8 L63.6 87.0 L64.1 88.7 L63.0 93.1 L64.2 94.9 L65.7 95.5 L68.2 94.6 L69.2 92.7 L70.0 90.1 L69.9 87.1 L66.9 82.7 L52.7 66.4 L51.1 63.2 L45.3 45.4 L46.6 44.4 L48.2 44.7 L54.4 50.3 L62.9 64.8 L66.8 69.5 L70.2 71.1 L74.1 71.5 L77.8 70.4 L81.3 67.9 L82.7 66.3 L87.4 56.9 L91.5 54.4 L94.7 54.4 L98.2 56.4 L102.6 64.5 L104.6 65.8 L106.7 65.2 L110.9 59.3 L110.6 57.5 L89.6 22.6 L87.9 22.5 L85.2 25.4 L83.3 26.3 L81.1 25.2 L79.1 22.5 L78.5 19.9 L78.9 17.0 L79.3 15.7 L81.7 13.2 L86.4 12.0 L91.6 13.2 L95.0 15.9 L96.8 18.4 L154.3 105.4 L154.7 107.3 L154.0 108.0 L153.0 107.9 L148.2 105.0 L132.8 84.5 L74.3 98.0 Z","s":"74.3 98.0"},"us-2022":{"d":"M98.9 44.5 L122.9 59.6 L123.3 60.7 L122.4 63.1 L115.7 68.6 L115.2 79.0 L114.0 81.6 L109.3 85.3 L104.0 87.2 L100.6 87.9 L95.6 88.0 L91.6 87.3 L86.9 85.2 L59.9 69.0 L58.2 68.7 L54.2 68.8 L51.7 69.6 L45.1 74.1 L42.1 74.6 L39.4 74.4 L36.6 73.0 L31.4 68.1 L25.8 66.2 L22.3 66.8 L16.5 69.0 L12.7 73.7 L12.1 79.4 L13.6 82.4 L15.5 83.4 L24.0 82.8 L42.8 86.7 L74.6 85.5 L86.4 89.5 L98.8 93.7 L106.2 94.9 L113.6 95.0 L121.4 93.7 L154.2 81.7 L170.4 73.5 L176.6 69.5 L177.9 67.8 L177.5 66.4 L171.5 62.1 L170.4 59.9 L170.1 57.6 L170.8 54.8 L172.3 53.3 L174.1 52.5 L182.2 52.5 L185.2 50.0 L188.0 45.0 L187.8 43.9 L185.2 42.4 L185.2 40.5 L187.4 33.4 L187.2 32.1 L186.2 31.3 L35.2 25.0 L33.3 25.5 L32.9 27.0 L33.6 28.8 L39.3 33.5 L43.0 35.5 L46.1 36.2 L48.8 36.0 L59.7 31.2 L64.0 30.1 L69.3 29.6 L74.5 30.4 L79.4 32.4 L98.9 44.5 Z","s":"98.9 44.5"},"ca-1978":{"d":"M110.5 81.5 L113.1 94.0 L112.5 103.9 L115.6 106.1 L115.2 107.3 L114.0 108.0 L108.3 106.6 L105.4 104.8 L100.1 100.2 L99.8 96.0 L96.1 91.4 L93.4 89.3 L92.1 87.0 L91.7 77.1 L90.9 76.2 L88.4 76.4 L87.0 75.7 L85.2 72.0 L84.4 63.7 L85.0 53.7 L87.2 44.2 L88.0 43.2 L90.3 42.6 L91.3 41.2 L93.6 32.5 L94.7 21.2 L93.2 12.8 L93.5 12.1 L94.5 12.1 L95.7 18.3 L102.7 35.5 L109.7 69.1 L108.4 71.3 L110.5 81.5 Z","s":"110.5 81.5"},"mc-1929":{"d":"M111.1 30.8 L111.2 28.9 L112.3 26.8 L123.1 12.3 L124.0 12.0 L125.8 12.9 L126.5 16.6 L130.2 22.0 L131.4 20.7 L128.1 16.8 L128.2 14.4 L133.9 12.4 L136.0 12.6 L136.0 20.3 L133.9 31.3 L130.8 37.8 L128.5 40.8 L125.2 44.4 L120.4 47.3 L108.4 52.5 L97.6 54.7 L96.9 56.8 L96.2 57.1 L93.1 56.5 L72.0 59.6 L69.7 63.8 L68.4 69.1 L68.5 73.8 L71.3 76.7 L71.8 78.7 L73.7 88.7 L71.6 91.2 L72.6 95.0 L75.7 100.6 L77.5 102.4 L81.4 104.6 L81.6 106.5 L76.3 108.0 L73.7 107.4 L72.9 104.5 L69.0 99.0 L68.0 96.2 L65.2 86.0 L63.8 74.3 L64.2 65.8 L65.5 61.3 L65.5 58.3 L68.2 57.0 L77.1 55.9 L87.2 53.0 L92.8 52.3 L101.9 48.3 L112.0 46.3 L115.3 43.5 L116.2 42.2 L116.5 39.2 L114.9 34.8 L111.6 31.9 L111.1 30.8 Z","s":"111.1 30.8"},"pt-2008":{"d":"M80.9 52.3 L71.8 20.2 L73.0 18.7 L81.9 12.3 L83.9 12.1 L94.4 14.6 L95.2 15.7 L94.5 17.6 L87.6 21.9 L86.3 24.7 L98.5 68.5 L100.0 69.1 L101.3 67.9 L102.8 52.2 L102.0 47.6 L95.1 33.6 L95.6 31.1 L101.1 24.4 L103.7 24.2 L105.0 25.6 L108.8 51.0 L111.1 54.8 L124.8 62.1 L126.9 64.7 L128.2 68.7 L126.8 70.9 L114.1 74.8 L110.9 77.6 L109.5 81.2 L108.1 92.3 L109.5 93.9 L111.7 93.8 L120.0 83.9 L122.4 83.1 L123.9 83.4 L126.1 85.8 L126.8 89.6 L126.0 92.1 L124.4 94.3 L116.4 103.9 L111.9 107.0 L106.0 108.0 L102.4 107.2 L98.8 105.4 L94.9 100.7 L80.9 52.3 Z","s":"80.9 52.3"},"gb-1948":{"d":"M105.5 12.9 L117.8 12.1 L120.1 13.2 L121.9 16.0 L124.6 27.4 L125.3 40.9 L127.8 46.1 L125.6 54.7 L128.7 60.8 L128.4 63.3 L121.7 68.5 L105.5 98.2 L100.2 106.3 L98.1 107.7 L94.7 107.6 L92.8 106.5 L89.4 100.3 L80.2 89.4 L79.2 89.1 L76.9 90.9 L75.2 90.9 L72.9 88.2 L71.3 83.4 L72.5 80.9 L87.8 61.0 L89.4 59.6 L91.7 59.3 L99.5 60.2 L102.3 59.6 L111.5 52.6 L113.3 51.9 L114.6 53.0 L116.3 58.4 L117.5 58.8 L118.7 57.9 L120.4 53.1 L120.3 48.6 L93.8 24.2 L90.9 23.1 L88.4 23.8 L87.6 25.2 L86.8 30.4 L85.2 31.5 L83.0 31.4 L81.3 29.4 L81.4 27.7 L85.4 19.7 L90.2 15.2 L93.1 14.1 L105.5 12.9 Z","s":"105.5 12.9"},"at-1969":{"d":"M125.3 98.0 L87.1 108.0 L70.6 84.6 L65.2 76.0 L60.3 67.4 L49.9 45.1 L46.5 39.5 L41.2 33.1 L24.4 16.2 L23.9 15.1 L24.0 14.0 L27.0 13.0 L33.7 12.3 L47.1 12.1 L61.2 13.9 L84.3 18.4 L94.8 19.8 L117.6 20.7 L119.4 21.4 L120.6 22.6 L121.0 24.0 L120.3 26.9 L116.2 32.3 L112.9 35.3 L104.9 38.7 L100.1 39.5 L95.1 39.1 L75.7 36.0 L71.0 37.1 L67.5 40.1 L66.5 42.1 L65.8 46.4 L66.7 50.3 L76.1 66.7 L80.2 70.0 L83.1 70.7 L85.9 70.4 L88.8 69.2 L96.0 61.3 L98.2 59.8 L100.8 58.2 L108.3 56.1 L161.5 54.9 L164.0 54.9 L168.3 57.2 L171.1 61.8 L175.8 77.7 L176.1 79.2 L175.3 81.1 L171.0 84.0 L164.2 87.2 L125.3 98.0 Z","s":"125.3 98.0"},"be-1925":{"d":"M88.3 22.2 L83.0 13.0 L83.6 12.0 L90.1 15.1 L96.2 19.4 L105.7 30.7 L109.8 33.7 L110.8 35.7 L111.7 40.0 L119.8 53.9 L129.6 87.7 L129.5 89.1 L126.9 92.2 L127.9 97.3 L127.2 99.5 L115.4 107.7 L114.0 108.0 L112.7 107.3 L112.0 105.4 L112.6 104.1 L118.1 100.6 L119.0 98.9 L116.3 89.8 L114.0 77.4 L112.5 75.3 L110.9 74.4 L107.0 74.1 L103.9 74.9 L102.1 76.4 L100.8 78.6 L95.5 91.6 L94.4 93.2 L91.9 94.0 L88.5 92.4 L85.9 92.6 L79.7 101.5 L78.0 102.4 L76.7 102.0 L71.8 98.5 L70.6 96.5 L70.5 93.9 L71.8 90.3 L74.1 86.8 L80.5 80.6 L89.5 75.8 L92.5 73.4 L95.1 69.5 L98.2 62.6 L98.2 59.4 L94.4 49.4 L93.3 43.2 L93.0 36.5 L95.5 36.1 L95.8 35.4 L88.3 22.2 Z","s":"88.3 22.2"},"hu-1986":{"d":"M78.7 84.3 L58.3 68.0 L57.6 66.6 L58.0 65.2 L59.9 64.4 L64.8 64.5 L71.8 66.4 L87.8 78.6 L89.6 79.3 L92.1 78.7 L93.6 77.1 L94.0 74.8 L89.8 66.9 L89.3 64.8 L89.8 63.1 L101.5 39.3 L106.9 31.5 L103.4 17.6 L104.1 13.9 L106.5 12.2 L108.5 12.0 L110.8 12.8 L115.7 16.3 L124.1 25.3 L124.4 27.1 L122.9 29.0 L125.6 39.8 L126.5 41.6 L128.0 42.7 L135.4 44.1 L137.1 45.8 L137.5 48.2 L136.1 60.7 L142.3 71.9 L142.1 75.2 L141.2 76.7 L121.8 98.4 L120.1 98.2 L114.4 91.8 L109.6 87.7 L107.4 87.0 L105.6 87.5 L104.4 89.5 L104.8 91.9 L114.5 100.2 L115.2 101.9 L115.3 104.1 L114.5 105.9 L112.7 107.4 L110.4 108.0 L106.8 106.6 L78.7 84.3 Z","s":"78.7 84.3"},"it-1922":{"d":"M74.0 73.0 L76.3 46.0 L78.3 44.9 L77.0 39.2 L77.5 31.3 L79.0 26.6 L82.4 22.7 L86.2 20.4 L89.2 19.5 L108.8 17.9 L109.9 16.0 L123.8 12.0 L125.7 12.8 L126.7 14.4 L127.8 25.3 L127.3 26.8 L111.9 35.5 L90.1 54.9 L90.0 58.9 L87.0 63.2 L82.5 105.2 L81.2 107.2 L79.1 108.0 L76.4 107.2 L74.0 104.9 L72.6 101.3 L72.2 89.7 L74.0 73.0 Z","s":"74.0 73.0"},"es-2026":{"d":"M107.9 102.7 L98.1 104.5 L97.5 104.8 L97.1 107.4 L93.6 108.0 L90.0 107.1 L88.6 105.7 L76.9 87.2 L74.9 82.9 L73.7 78.7 L73.5 72.6 L73.8 69.8 L76.2 64.6 L75.1 63.8 L75.8 62.0 L75.0 58.4 L72.9 54.4 L71.5 49.2 L70.2 46.9 L72.4 44.2 L72.4 43.3 L70.4 39.2 L70.2 32.7 L70.4 30.5 L74.7 26.0 L74.4 23.6 L72.3 17.3 L73.1 14.3 L75.7 12.3 L79.2 12.1 L82.7 14.5 L83.8 16.3 L83.9 20.2 L83.2 22.1 L73.3 36.4 L73.5 37.4 L78.5 41.2 L80.7 43.7 L81.3 51.8 L82.8 54.5 L86.7 56.9 L93.8 56.9 L97.0 55.5 L103.0 65.2 L105.2 66.1 L111.5 65.6 L113.5 66.3 L115.6 68.9 L118.4 84.3 L121.2 83.3 L126.3 82.7 L126.7 83.2 L129.7 96.5 L129.8 98.0 L129.0 98.9 L107.9 102.7 Z","s":"107.9 102.7"},"az-2016":{"d":"M154.8 36.4 L164.3 32.3 L165.2 30.8 L157.1 12.4 L156.1 12.0 L135.8 20.0 L106.3 33.5 L106.1 34.9 L110.9 47.6 L101.0 51.9 L94.0 56.2 L92.9 57.6 L93.3 61.5 L74.5 76.0 L73.1 75.2 L69.3 64.4 L63.4 63.4 L62.7 62.1 L61.5 59.3 L60.6 59.4 L45.8 65.7 L40.3 69.0 L38.1 71.7 L34.9 82.7 L35.8 98.3 L53.2 107.3 L55.8 107.8 L62.2 96.3 L72.8 86.7 L74.9 77.1 L75.7 76.1 L92.1 63.5 L154.8 36.4 Z","s":"154.8 36.4"},"tr-2005":{"d":"M83.9 102.0 L102.1 97.6 L102.7 96.4 L100.8 86.8 L101.2 84.2 L102.8 81.5 L105.3 79.1 L110.4 76.1 L117.0 73.6 L123.7 72.3 L130.4 72.1 L133.8 72.6 L136.8 71.7 L138.4 70.1 L139.5 66.6 L139.0 59.9 L139.7 59.2 L147.7 59.6 L149.5 59.2 L150.2 58.3 L149.5 52.4 L147.8 50.4 L118.6 35.1 L117.9 33.9 L118.3 31.6 L121.4 29.3 L123.4 28.9 L133.5 30.3 L145.6 33.3 L152.2 30.0 L154.6 23.8 L154.6 22.5 L152.0 17.7 L147.3 12.8 L146.0 12.2 L141.3 12.3 L106.5 22.7 L104.4 23.8 L103.7 24.7 L103.8 25.9 L106.0 29.7 L106.0 31.7 L94.9 66.1 L93.5 67.9 L91.3 69.9 L45.5 95.1 L45.6 97.5 L46.5 98.6 L50.5 98.8 L51.7 99.7 L50.8 106.3 L51.6 108.0 L83.9 102.0 Z","s":"83.9 102.0"},"sg-2008":{"d":"M170.8 48.5 L174.1 74.0 L173.0 76.7 L168.0 83.5 L155.9 83.0 L139.8 81.0 L137.8 79.3 L136.6 73.7 L92.4 71.3 L86.3 70.2 L83.7 68.9 L68.7 55.9 L66.9 55.1 L65.6 55.3 L63.9 56.6 L62.0 62.4 L53.3 106.2 L52.7 107.3 L51.1 108.0 L49.6 107.8 L46.3 102.6 L37.0 94.5 L35.3 90.3 L36.3 86.5 L36.0 85.8 L30.9 83.5 L26.9 80.4 L25.9 75.7 L45.4 40.8 L47.6 38.9 L49.6 38.5 L53.8 41.3 L64.2 51.7 L64.9 51.5 L74.3 34.4 L76.1 32.7 L105.4 49.5 L109.7 51.1 L150.4 53.9 L153.8 52.7 L155.4 51.6 L156.4 49.8 L156.3 43.9 L155.2 38.3 L150.2 23.7 L150.7 15.6 L153.0 12.1 L155.1 12.3 L157.4 15.1 L160.8 17.2 L162.8 17.7 L165.3 17.5 L167.3 18.9 L170.8 48.5 Z","s":"170.8 48.5"},"us-2012":{"d":"M49.9 90.4 L65.0 102.4 L72.4 107.3 L74.6 107.9 L75.5 106.2 L70.5 91.0 L71.2 85.7 L73.8 81.9 L89.0 72.3 L91.1 69.8 L92.8 65.2 L94.2 63.3 L100.8 59.9 L101.9 58.2 L103.3 51.4 L106.3 47.7 L110.3 45.4 L113.5 45.1 L125.2 49.8 L129.6 46.8 L133.7 42.1 L136.6 40.6 L140.2 41.6 L143.7 45.5 L161.1 41.7 L179.3 20.1 L183.6 13.9 L183.6 12.8 L181.7 12.0 L152.5 20.8 L124.4 27.0 L105.9 29.9 L76.9 33.3 L76.4 34.4 L84.4 45.0 L87.0 49.3 L87.0 50.8 L85.4 52.1 L79.5 51.8 L78.2 50.7 L75.7 45.3 L72.1 41.7 L66.8 41.3 L66.5 43.0 L75.0 58.1 L75.1 60.6 L72.4 67.3 L65.2 70.9 L59.7 70.8 L56.2 69.6 L53.5 67.8 L42.7 53.0 L40.5 52.0 L36.2 53.2 L17.9 61.2 L16.3 63.3 L17.4 64.8 L49.9 90.4 Z","s":"49.9 90.4"},"mx-1962":{"d":"M57.8 13.9 L101.5 19.9 L118.2 21.6 L156.6 27.2 L162.5 28.5 L163.3 30.1 L162.5 36.7 L166.5 39.6 L165.2 47.3 L162.5 53.6 L151.3 72.6 L137.0 95.1 L137.0 96.7 L141.8 100.1 L141.6 101.3 L133.4 107.6 L132.0 108.0 L130.1 106.9 L129.9 105.2 L133.3 77.6 L132.4 76.2 L125.3 71.0 L123.5 66.9 L121.6 64.5 L118.9 63.1 L105.1 60.7 L103.9 59.5 L101.9 53.9 L100.6 52.0 L86.8 44.8 L51.7 39.2 L51.1 38.1 L49.6 23.4 L47.8 22.7 L45.2 25.6 L43.6 25.9 L40.4 24.6 L34.3 23.7 L33.6 22.7 L33.8 20.6 L37.0 15.0 L40.8 12.6 L44.6 12.0 L57.8 13.9 Z","s":"57.8 13.9"},"br-1940":{"d":"M75.6 80.9 L81.5 103.9 L84.0 107.6 L86.9 107.8 L92.3 103.4 L94.4 103.7 L99.0 106.2 L102.0 106.7 L106.6 106.3 L110.1 104.7 L113.1 102.0 L115.5 97.5 L130.3 41.3 L129.9 39.5 L128.4 37.9 L120.3 36.1 L115.5 36.1 L111.5 38.0 L107.6 42.4 L91.1 65.0 L88.1 66.9 L82.0 66.4 L79.3 65.0 L77.3 62.4 L75.9 56.8 L75.3 50.0 L76.6 48.1 L79.3 48.3 L82.3 50.4 L85.0 50.8 L87.1 49.5 L88.1 46.6 L86.7 43.4 L80.5 36.6 L78.8 29.2 L79.7 26.8 L82.2 26.9 L90.3 35.4 L94.3 36.4 L97.2 36.2 L101.4 33.8 L111.0 18.3 L110.6 16.3 L108.4 14.9 L100.8 12.2 L97.5 12.2 L91.2 13.5 L85.5 15.8 L80.8 18.5 L76.7 23.0 L73.3 34.6 L69.9 49.3 L69.7 53.4 L70.1 58.3 L75.6 80.9 Z","s":"75.6 80.9"},"us-2023":{"d":"M124.0 97.2 L127.6 92.9 L127.8 92.0 L126.9 90.8 L124.9 90.3 L123.1 90.6 L118.7 94.0 L116.4 94.3 L113.4 92.7 L111.6 89.6 L111.3 47.5 L112.0 46.5 L123.3 46.6 L124.7 46.3 L126.8 44.4 L128.4 41.4 L128.8 38.8 L128.7 37.9 L126.6 37.2 L126.0 35.7 L128.0 31.4 L127.9 30.4 L125.0 29.5 L111.3 29.2 L106.2 28.5 L102.6 25.7 L98.6 16.8 L97.0 15.2 L93.7 13.4 L87.8 12.1 L76.4 34.2 L73.7 43.4 L72.3 52.2 L71.2 104.5 L73.4 105.2 L76.3 107.5 L78.0 107.8 L107.9 107.9 L114.6 106.8 L116.2 105.9 L124.0 97.2 Z","s":"124.0 97.2"},"qa-2004":{"d":"M73.6 70.1 L59.6 44.5 L59.5 41.8 L60.8 39.9 L63.4 39.0 L64.7 39.3 L74.8 45.3 L78.4 45.2 L80.3 42.9 L80.2 33.0 L81.2 29.8 L97.0 12.4 L99.4 12.0 L101.5 12.9 L105.8 16.9 L106.5 19.0 L105.5 21.9 L96.2 32.1 L95.8 33.7 L96.5 34.9 L98.7 35.3 L116.9 28.3 L119.3 29.0 L120.7 30.9 L120.9 33.0 L119.3 35.5 L116.7 38.1 L114.5 41.5 L111.7 49.2 L109.9 50.2 L100.7 52.5 L99.3 53.5 L98.9 56.6 L104.3 61.7 L109.9 64.3 L115.5 65.1 L132.3 63.3 L136.1 65.1 L140.4 72.5 L140.7 74.5 L139.8 76.7 L134.3 85.3 L131.1 86.0 L115.2 82.8 L112.9 83.1 L111.3 84.6 L100.3 106.1 L98.4 107.8 L95.8 107.9 L93.6 106.5 L73.6 70.1 Z","s":"73.6 70.1"},"ae-2009":{"d":"M99.4 65.8 L112.8 64.0 L114.0 63.2 L114.5 61.7 L111.3 50.1 L103.7 46.6 L101.2 43.0 L101.0 40.8 L102.9 31.8 L102.8 28.2 L100.8 13.3 L99.3 12.0 L97.9 12.3 L96.2 16.0 L77.5 74.6 L77.8 75.2 L81.0 75.0 L81.3 75.4 L83.6 82.8 L87.4 88.3 L102.4 100.2 L106.4 102.7 L118.1 108.0 L120.1 107.8 L121.5 106.7 L122.4 103.1 L121.5 101.0 L119.2 99.5 L106.8 98.2 L100.2 94.0 L98.7 87.0 L104.9 85.2 L105.3 79.9 L104.6 78.9 L101.6 78.4 L91.0 79.9 L88.4 79.4 L87.5 78.5 L83.6 71.5 L83.3 69.2 L83.8 68.2 L99.4 65.8 Z","s":"99.4 65.8"}};
+
+// ---------- dati F1 (squadre, piloti, gare) ----------
+const flag = cc => cc.toUpperCase().replace(/./g, c => String.fromCodePoint(127397 + c.charCodeAt(0)));
+const fmtWhen = new Intl.DateTimeFormat('it-IT',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
+const MAXC = 400;
+
+async function loadF1(){
+  if (S.f1) return;
+  const [t,d,r] = await Promise.all([
+    sb.from('f1_teams').select('*').order('price',{ascending:false}),
+    sb.from('f1_drivers').select('*').order('price',{ascending:false}),
+    sb.from('f1_races').select('*').order('round')]);
+  const e = t.error || d.error || r.error;
+  if (e) throw e;
+  if (!r.data.length) throw new Error('Le gare non ci sono ancora nel database');
+  S.f1 = {teams:t.data, drivers:d.data, races:r.data};
+}
+function nextRace(){
+  const now = Date.now();
+  return S.f1.races.find(r => new Date(r.race_at).getTime() + 3*3600e3 > now) || null;
+}
+const dById = id => S.f1.drivers.find(x=>x.id===id);
+const tById = id => S.f1.teams.find(x=>x.id===id);
+const dName = id => { const x = dById(id); return x ? x.name : '?'; };
+const tName = id => { const x = tById(id); return x ? x.name : '?'; };
+function leftText(ms){
+  const m = Math.floor(ms/60000), g = Math.floor(m/1440), o = Math.floor((m%1440)/60), mi = m%60;
+  if (g > 0) return g + (g===1?' giorno':' giorni') + ' e ' + o + (o===1?' ora':' ore');
+  if (o > 0) return o + (o===1?' ora':' ore') + ' e ' + mi + ' minuti';
+  return mi + ' minuti';
+}
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+function raceCard(){
+  const r = S.race, c = CIRCUITS[r.circuit_key];
+  const fig = h('div',{class:'circ'});
+  if (c) fig.innerHTML = '<svg viewBox="0 0 200 120" role="img" aria-label="Disegno del circuito"><path d="'+c.d+'" fill="none" stroke="#e8332a" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="'+c.s.split(' ')[0]+'" cy="'+c.s.split(' ')[1]+'" r="4.5" fill="#fff" stroke="#12151a" stroke-width="2"/></svg>';
+  const lockMs = new Date(r.lock_at).getTime() - Date.now();
+  const lockTxt = lockMs > 0 ? ('La formazione si chiude tra ' + leftText(lockMs)) : 'Formazioni chiuse';
+  return h('div',{class:'card race'},
+    h('div',{class:'small'},'Prossima gara · Gara n. ' + r.round),
+    fig,
+    h('h2',{},r.name),
+    h('p',{class:'msg'},h('span',{class:'flag'},flag(r.country_code)),' ',r.circuit_name,' · ',r.locality,', ',r.country),
+    h('p',{class:'big'},'Partenza: ',cap(fmtWhen.format(new Date(r.race_at)))),
+    h('p',{class:'msg'},'Chiusura formazioni: ',cap(fmtWhen.format(new Date(r.lock_at)))),
+    h('p',{class:lockMs>0?'ok':'warn'},lockTxt));
+}
+
+function mkSel(items, value, onchange){
+  const s = h('select',{}, h('option',{value:''},'Scegli...'), items.map(i=>h('option',{value:i.v},i.t)));
+  s.value = value || ''; s.onchange = onchange; return s;
+}
+function summary(l){
+  return h('div',{class:'sum'},
+    h('div',{},h('b',{},'Scuderia: '),tName(l.team_id)),
+    h('div',{},h('b',{},'Piloti: '),l.drivers.map(dName).join(', ')),
+    h('div',{},h('b',{},'Pronostici: ')),
+    h('div',{class:'small'},'Pole: '+dName(l.pole)+' · 1°: '+dName(l.p1)+' · 2°: '+dName(l.p2)+' · 3°: '+dName(l.p3)+' · Ultimo: '+dName(l.last)));
+}
+
+function lineupCard(){
+  const r = S.race, F = S.f1;
+  const locked = Date.now() >= new Date(r.lock_at).getTime();
+  const mine = S.lineups.find(l=>l.user_id===S.uid);
+  if (locked){
+    const box = h('div',{class:'card'},h('h2',{},'Formazioni chiuse'));
+    if (!S.lineups.length) box.append(h('p',{class:'msg'},'Nessuno ha schierato la formazione per questa gara.'));
+    S.members.forEach(m=>{
+      const l = S.lineups.find(x=>x.user_id===m.user_id);
+      box.append(h('div',{class:'mem col'},h('span',{class:m.user_id===S.uid?'me':''},m.team_name),
+        l ? summary(l) : h('small',{},'Non ha schierato la formazione')));
+    });
+    box.append(h('button',{class:'btn sm',onclick:async()=>{await openLeague(S.current.league_id);render();}},'Aggiorna'));
+    return box;
+  }
+  const d = mine ? {team:mine.team_id, drivers:[...mine.drivers], pole:mine.pole, p1:mine.p1, p2:mine.p2, p3:mine.p3, last:mine.last}
+                 : {team:'', drivers:['','','',''], pole:'', p1:'', p2:'', p3:'', last:''};
+  const left = h('div',{class:'big'}), fill = h('div',{class:'fill'}), hint = h('div',{class:'small'});
+  const bar = h('div',{class:'bar'},fill);
+  const teamSel = mkSel(F.teams.map(t=>({v:t.id,t:t.name+' · '+t.price+' crediti'})), d.team, ()=>{d.team=teamSel.value; upd();});
+  const drvSels = d.drivers.map((v,i)=>{
+    const s = mkSel(F.drivers.map(x=>({v:x.id,t:x.name+' ('+tName(x.team_id)+') · '+x.price})), v, ()=>{d.drivers[i]=s.value; upd();});
+    return s;
+  });
+  const all = F.drivers.map(x=>({v:x.id,t:x.name}));
+  const keys = [['pole','Pole position'],['p1','Vince la gara (1°)'],['p2','Arriva 2°'],['p3','Arriva 3°'],['last','Arriva ultimo']];
+  const predSels = keys.map(([k,l])=>{ const s = mkSel(all, d[k], ()=>{d[k]=s.value;}); return [l,s]; });
+  function spent(){ return (d.team ? tById(d.team).price : 0) + d.drivers.reduce((a,x)=>a+(x?dById(x).price:0),0); }
+  function upd(){
+    const sp = spent(), lf = MAXC - sp;
+    left.textContent = lf >= 0 ? ('Ti restano ' + lf + ' crediti') : ('Sei sopra di ' + (-lf) + ' crediti!');
+    left.className = 'big' + (lf < 0 ? ' neg' : '');
+    fill.style.width = Math.min(100, sp/MAXC*100) + '%';
+    fill.className = 'fill' + (lf < 0 ? ' neg' : '');
+    hint.textContent = 'Spesi ' + sp + ' su ' + MAXC;
+    drvSels.forEach((s,i)=>[...s.options].forEach(o=>{ o.disabled = !!o.value && d.drivers.some((x,j)=>j!==i && x===o.value); }));
+  }
+  const err = h('div',{class:'err'}), ok = h('div',{class:'ok'});
+  const b = h('button',{class:'btn go',onclick:()=>act(b,err,async()=>{
+    ok.textContent = '';
+    if (!d.team) throw new Error('Scegli la scuderia');
+    if (d.drivers.some(x=>!x)) throw new Error('Scegli tutti e 4 i piloti');
+    if (keys.some(([k])=>!d[k])) throw new Error('Compila tutti e 5 i pronostici');
+    if (spent() > MAXC) throw new Error('Hai speso troppo: togli qualcosa');
+    const {error} = await sb.rpc('save_lineup',{p_league:S.current.league_id,p_round:r.round,p_team:d.team,p_drivers:d.drivers,
+      p_pole:d.pole,p_p1:d.p1,p_p2:d.p2,p_p3:d.p3,p_last:d.last});
+    if (error) throw error;
+    const row = {league_id:S.current.league_id,user_id:S.uid,round:r.round,team_id:d.team,drivers:[...d.drivers],pole:d.pole,p1:d.p1,p2:d.p2,p3:d.p3,last:d.last};
+    S.lineups = S.lineups.filter(x=>x.user_id!==S.uid).concat([row]);
+    ok.textContent = 'Formazione salvata! Puoi cambiarla fino alla chiusura.';
+  })},'Salva la formazione');
+  upd();
+  return h('div',{class:'card'},h('h2',{},'La tua formazione'),
+    h('div',{class:'credits'},left,bar,hint),
+    h('label',{},'Scuderia (1)'),teamSel,
+    h('label',{},'Piloti (4)'),drvSels.map(s=>h('div',{class:'gap'},s)),
+    h('h2',{style:'margin-top:18px'},'I tuoi pronostici'),
+    h('p',{class:'msg'},'Ogni pronostico giusto vale 3 punti in più.'),
+    predSels.map(([l,s])=>[h('label',{},l),s]),
+    b,ok,err);
 }
 
 // ---------- la macchina 2D ----------
@@ -268,6 +417,9 @@ function viewLeague(){
   }
   box.append(h('div',{class:'card'},h('h2',{},L.name),
     h('p',{class:'msg'},'La tua squadra: ',h('b',{class:'me'},me.team_name),' (',me.display_name,')')));
+  if (S.f1err) box.append(h('div',{class:'card'},h('h2',{},'Gara non disponibile'),h('p',{class:'msg'},'Mancano i dati delle gare (hai eseguito setup2.sql?).'),h('p',{class:'small'},S.f1err)));
+  else if (!S.race) box.append(h('div',{class:'card'},h('h2',{},'Stagione finita'),h('p',{class:'msg'},'Non ci sono altre gare in calendario.')));
+  else { box.append(raceCard()); box.append(lineupCard()); }
   box.append(carEditor());
   const inp = h('input',{value:link,readOnly:true,onclick:e=>e.target.select()});
   const cp = h('button',{class:'btn sm',onclick:async()=>{ try{ await navigator.clipboard.writeText(link); cp.textContent='Copiato!'; }catch(e){ inp.select(); cp.textContent='Seleziona e copia'; } }},'Copia');
@@ -284,7 +436,7 @@ function viewLeague(){
       h('div',{class:'rec'},S.recovery)));
   }
   box.append(h('div',{class:'card soon'},h('h2',{},'Prossimamente'),
-    h('p',{class:'msg'},'La formazione con i crediti, il circuito della prossima gara e la classifica.')));
+    h('p',{class:'msg'},'I punti automatici dopo ogni gara e la classifica.')));
   box.append(h('div',{class:'row'},h('button',{class:'btn sm',onclick:()=>{S.view='forms';render();}},'Crea o entra in un altro campionato')));
   return box;
 }
